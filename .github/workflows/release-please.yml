@@ -2,10 +2,9 @@ name: Release Please
 
 on:
   workflow_dispatch:
-  # 自動発火にしたい場合は以下のコメントを外してください
-  # push:
-  #   branches:
-  #     - main
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
