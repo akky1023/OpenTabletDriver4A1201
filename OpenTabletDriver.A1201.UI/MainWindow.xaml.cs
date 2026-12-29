@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -25,6 +26,7 @@ namespace OpenTabletDriver.A1201.UI;
 public partial class MainWindow : Window
 {
     private readonly DaemonClient _daemon = new();
+    private TrayIconService? _tray;
     private Settings? _settings;
     private Profile? _profile;
     private TabletReference? _tablet;
@@ -35,6 +37,8 @@ public partial class MainWindow : Window
     private bool _tabletUnitIsPx;
     private bool _sidebarExpanded;
     private bool _isVerticalAreaLayout;
+    private bool _servicesStarted;
+    private bool _isExiting;
 
     // Unified selection index matching TabletKeysCanvas:
     // 0..7 = physical K1..K8, 8..23 = touch bar T1..T16, 24 = Pen P1 (closer to tip), 25 = Pen P2 (farther from tip)
@@ -56,15 +60,65 @@ public partial class MainWindow : Window
         DisplayCanvas.AreaChanged += DisplayCanvas_AreaChanged;
         PressureCanvas.CurveChanged += PressureCanvas_CurveChanged;
 
-        Loaded += MainWindow_Loaded;
+        Closing += MainWindow_Closing;
         Closed += MainWindow_Closed;
     }
 
-    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    public void StartServices(bool startMinimized = false)
     {
+        if (_servicesStarted) return;
+        _servicesStarted = true;
+
         ApplySavedUiSettings();
         LoadMonitorInfo();
+        InitTrayIcon();
 
+        _ = ConnectDaemonAsync(!startMinimized);
+    }
+
+    private void InitTrayIcon()
+    {
+        _tray = new TrayIconService();
+        _tray.ShowRequested += (_, _) => Dispatcher.BeginInvoke(ShowFromTray);
+        _tray.RedetectRequested += (_, _) => Dispatcher.BeginInvoke(() => _ = RedetectTabletsAsync());
+        _tray.ExitRequested += (_, _) => Dispatcher.BeginInvoke(ExitApplication);
+    }
+
+    public void ShowFromTray()
+    {
+        if (_isExiting) return;
+
+        if (!IsVisible)
+            Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+
+        _ = SetTabletDebugSafeAsync(true);
+    }
+
+    private void HideToTray()
+    {
+        Hide();
+        _ = SetTabletDebugSafeAsync(false);
+    }
+
+    public void ExitApplication()
+    {
+        if (_isExiting) return;
+        _isExiting = true;
+        _tray?.Dispose();
+        _tray = null;
+        Close();
+        Application.Current.Shutdown();
+    }
+
+    private async Task ConnectDaemonAsync(bool enableDebug)
+    {
         _daemon.Connected += async (_, _) => await OnDaemonConnectedAsync();
         _daemon.Disconnected += (_, _) => Dispatcher.Invoke(() => SetStatus("切断", false));
         _daemon.TabletsChanged += async (_, tablets) => await OnTabletsChangedAsync(tablets);
@@ -72,11 +126,12 @@ public partial class MainWindow : Window
         _daemon.Message += (_, msg) => AppendLog(msg);
 
         SetStatus("接続中...", null);
-        _daemon.TryStartDaemonIfNeeded();
 
         try
         {
             await _daemon.Connect();
+            if (!enableDebug && !IsVisible)
+                await SetTabletDebugSafeAsync(false);
         }
         catch (Exception ex)
         {
@@ -84,21 +139,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void MainWindow_Closed(object? sender, EventArgs e)
+    private async Task SetTabletDebugSafeAsync(bool enabled)
     {
         try
         {
             if (_daemon.IsConnected)
-                await _daemon.Instance.SetTabletDebug(false);
+                await _daemon.Instance.SetTabletDebug(enabled);
         }
         catch { }
+    }
 
-        if (UiSettings.Current.StopDaemonOnClose)
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!_isExiting && UiSettings.Current.MinimizeToTray)
         {
-            foreach (var p in Process.GetProcessesByName("OpenTabletDriver.Daemon"))
-            {
-                try { p.Kill(); } catch { }
-            }
+            e.Cancel = true;
+            HideToTray();
+        }
+    }
+
+    private async void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        _tray?.Dispose();
+        _tray = null;
+
+        await SetTabletDebugSafeAsync(false);
+        _daemon.Dispose();
+
+        if (!_isExiting)
+        {
+            _isExiting = true;
+            Application.Current.Shutdown();
         }
     }
 
@@ -115,7 +186,7 @@ public partial class MainWindow : Window
                 tablets = (await _daemon.Instance.DetectTablets()).ToList();
 
             await LoadSettingsAndTabletAsync(tablets);
-            await _daemon.Instance.SetTabletDebug(true);
+            await SetTabletDebugSafeAsync(IsVisible);
         }
         catch (Exception ex)
         {
@@ -486,7 +557,7 @@ public partial class MainWindow : Window
             ApplyThemeUi(ui.IsLightTheme, save: false);
             ApplyScaleUi(ui.UiScale, save: false);
             ChkAlwaysExpandSidebar.IsChecked = ui.AlwaysExpandSidebar;
-            ChkStopDaemonOnClose.IsChecked = ui.StopDaemonOnClose;
+            ChkMinimizeToTray.IsChecked = ui.MinimizeToTray;
             ChkAutoStart.IsChecked = UiSettings.IsAutoStartEnabled();
             if (ui.AlwaysExpandSidebar)
                 SetSidebarExpanded(true, instant: true);
@@ -588,7 +659,7 @@ public partial class MainWindow : Window
     {
         if (_suppressUiEvents) return;
         UiSettings.Current.AlwaysExpandSidebar = ChkAlwaysExpandSidebar.IsChecked == true;
-        UiSettings.Current.StopDaemonOnClose = ChkStopDaemonOnClose.IsChecked == true;
+        UiSettings.Current.MinimizeToTray = ChkMinimizeToTray.IsChecked == true;
         UiSettings.Current.Save();
 
         SetSidebarExpanded(UiSettings.Current.AlwaysExpandSidebar);
@@ -1014,7 +1085,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void BtnRedetect_Click(object sender, RoutedEventArgs e)
+    private async void BtnRedetect_Click(object sender, RoutedEventArgs e) => await RedetectTabletsAsync();
+
+    private async Task RedetectTabletsAsync()
     {
         if (!_daemon.IsConnected) return;
         BtnRedetect.IsEnabled = false;
@@ -1025,7 +1098,7 @@ public partial class MainWindow : Window
             await LoadSettingsAndTabletAsync(tablets);
             if (_settings != null)
                 await _daemon.Instance.SetSettings(_settings);
-            await _daemon.Instance.SetTabletDebug(true);
+            await SetTabletDebugSafeAsync(IsVisible);
         }
         catch (Exception ex)
         {
@@ -1058,6 +1131,7 @@ public partial class MainWindow : Window
             false => (Brush)FindResource("DangerBrush"),
             null => (Brush)FindResource("WarningBrush")
         };
+        _tray?.UpdateStatus(text);
     }
 
     private void SetUnsaved(bool unsaved)

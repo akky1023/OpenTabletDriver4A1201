@@ -1,11 +1,8 @@
 # OpenTabletDriver4A1201
 
-**Artisul A1201** 専用に軽量化・機能拡張した [OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver) 派生版です。
+[English](README_ENGLISH.md)
 
-- Artisul A1201 専用構成（他機種設定・パーサーを削除して軽量化）
-- 上部タッチバー（16 ソフトキー）対応
-- 外部ドライバ不要のネイティブ **Windows Ink**（筆圧・傾き）出力モード内蔵
-- 筆圧カーブフィルタ ＆ A1201 専用モダン WPF UI
+A1201専用に軽量化・機能拡張した [OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver) の改変版．
 
 ## 対応環境
 
@@ -16,9 +13,9 @@
 ## インストール・起動
 
 ### リリース版を使う場合
-1. [Releases](https://github.com/akky1023/OpenTabletDriver4A1201/releases) から `OpenTabletDriver4A1201-win-x64.zip` をダウンロードして展開します。
-2. 既存の公式ドライバや通常の OpenTabletDriver が起動している場合は終了します。
-3. `OpenTabletDriver.A1201.exe` を実行します（バックグラウンドの `OpenTabletDriver.Daemon.exe` も自動起動します）。
+1. [Releases](https://github.com/akky1023/OpenTabletDriver4A1201/releases) から `OpenTabletDriver.A1201.exe` をダウンロードして実行
+
+※既存の公式ドライバや通常の OpenTabletDriver が起動している場合は終了すること (シンプルに競合するので)
 
 ### ソースからビルドする場合
 ```powershell
@@ -29,4 +26,7 @@ dotnet build OpenTabletDriver.A1201.UI/OpenTabletDriver.A1201.UI.csproj
 
 ## ライセンス・クレジット
 
-本ソフトウェアは [OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver) をベースに改変した派生版であり、同じく **LGPL-3.0-or-later** ライセンスの下で公開されます。詳細は [LICENSE](LICENSE) を参照してください。
+[OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver) と同じ．
+**LGPL-3.0-or-later**
+
+本文は [LICENSE](LICENSE) を参照のこと．
