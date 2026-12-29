@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Ultra-Minimal Monoline Icon matching the app's SVG icons -->
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#161922" stroke="#2E374D" stroke-width="4"/>
+  <!-- Simple Tablet Square -->
+  <rect x="50" y="72" width="156" height="112" rx="20" fill="none" stroke="#F1F5F9" stroke-width="12"/>
+  <!-- Simple Stylus Pen (monoline) -->
+  <path d="M 186 58 L 116 128 L 106 150 L 128 140 L 198 70 A 8.5 8.5 0 0 0 186 58 Z"
+        fill="#161922" stroke="#4F8CFF" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

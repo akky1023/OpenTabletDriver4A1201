@@ -1,0 +1,13 @@
+{
+  "solution": {
+    "path": ".\\OpenTabletDriver.sln",
+    "projects": [
+      "OpenTabletDriver\\OpenTabletDriver.csproj",
+      "OpenTabletDriver.Configurations\\OpenTabletDriver.Configurations.csproj",
+      "OpenTabletDriver.Daemon\\OpenTabletDriver.Daemon.csproj",
+      "OpenTabletDriver.Desktop\\OpenTabletDriver.Desktop.csproj",
+      "OpenTabletDriver.Native\\OpenTabletDriver.Native.csproj",
+      "OpenTabletDriver.Plugin\\OpenTabletDriver.Plugin.csproj"
+    ]
+  }
+}
