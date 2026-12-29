@@ -18,6 +18,7 @@ public sealed class UiSettings
     public bool IsLightTheme { get; set; } = false;
     public double UiScale { get; set; } = 1.0;
     public bool AlwaysExpandSidebar { get; set; } = false;
+    public bool MinimizeToTray { get; set; } = true;
     public bool StopDaemonOnClose { get; set; } = false;
 
     private static string SettingsPath =>

@@ -347,8 +347,9 @@
                         <StackPanel>
                             <TextBlock Text="一般・起動" Style="{StaticResource SectionTitle}" />
 
+                            <CheckBox x:Name="ChkMinimizeToTray" Content="ウィンドウを閉じたときにタスクトレイに常駐する" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
                             <CheckBox x:Name="ChkAutoStart" Content="Windows 起動時にドライバー (Daemon) を自動起動する" Margin="0,0,0,10" Checked="ChkAutoStart_Changed" Unchecked="ChkAutoStart_Changed" />
-                            <CheckBox x:Name="ChkStopDaemonOnClose" Content="この設定画面を閉じたときにドライバー (Daemon) も終了する" Margin="0,0,0,14" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+                            <CheckBox x:Name="ChkStopDaemonOnClose" Content="アプリ終了時にドライバー (Daemon) も終了する" Margin="0,0,0,14" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
 
                             <WrapPanel>
                                 <Button Content="設定フォルダを開く" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,8,0" Click="BtnOpenConfigFolder_Click" />
