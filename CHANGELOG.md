@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/akky1023/OpenTabletDriver4A1201/compare/v1.0.0...v1.1.0) (2026-12-29)
+
+
+### Features
+
+* add system tray residency ([e172a6a](https://github.com/akky1023/OpenTabletDriver4A1201/commit/e172a6a9c8eb9458c3340b48771723662fdfec04))
+
 ## [1.0.0](https://github.com/akky1023/OpenTabletDriver4A1201/compare/v0.1.0...v1.0.0) (2026-12-29)
 
 
