@@ -1,79 +1,71 @@
-using System.Diagnostics;
-using System.IO;
 using System.Windows;
+using Microsoft.Extensions.DependencyInjection;
+using OpenTabletDriver.Daemon;
+using OpenTabletDriver.Desktop;
 using OpenTabletDriver.Desktop.Contracts;
 using OpenTabletDriver.Desktop.RPC;
+using OpenTabletDriver.Plugin.Components;
 using OpenTabletDriver.Plugin.Logging;
 using OpenTabletDriver.Plugin.Tablet;
 
 namespace OpenTabletDriver.A1201.UI.Services;
 
-public sealed class DaemonClient : RpcClient<IDriverDaemon>
+public sealed class DaemonClient : IDisposable
 {
-    private Process? _startedDaemon;
+    private DriverDaemon? _daemon;
+    private Instance? _daemonInstanceLock;
+    private long _lastReportDispatchTick;
+    private int _reportDispatchPending;
+    private DebugReportData? _latestReport;
+    private bool _disposed;
 
-    public DaemonClient() : base("OpenTabletDriver.Daemon")
-    {
-    }
+    public IDriverDaemon Instance => _daemon ?? throw new InvalidOperationException("Daemon is not started.");
+    public bool IsConnected => _daemon != null;
 
+    public event EventHandler? Connected;
+    public event EventHandler? Disconnected;
     public event EventHandler<LogMessage>? Message;
     public event EventHandler<DebugReportData>? DeviceReport;
     public event EventHandler<IEnumerable<TabletReference>>? TabletsChanged;
     public event EventHandler? Resynchronize;
 
-    public bool TryStartDaemonIfNeeded()
+    public async Task Connect()
     {
-        if (Process.GetProcessesByName("OpenTabletDriver.Daemon").Length > 0)
-            return true;
+        if (_daemon != null) return;
 
-        string? exePath = FindDaemonExecutable();
-        if (exePath == null)
-            return false;
-
-        try
+        var instanceLock = new Instance("OpenTabletDriver.Daemon");
+        if (instanceLock.AlreadyExists)
         {
-            _startedDaemon = new Process
-            {
-                StartInfo = new ProcessStartInfo
+            instanceLock.Dispose();
+            throw new InvalidOperationException("別の OpenTabletDriver.Daemon が既に起動しています。終了してから再起動してください。");
+        }
+
+        _daemonInstanceLock = instanceLock;
+
+        var daemon = await Task.Run(() =>
+        {
+            var driver = new DriverBuilder()
+                .ConfigureServices(services =>
                 {
-                    FileName = exePath,
-                    WorkingDirectory = Path.GetDirectoryName(exePath)!,
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                }
-            };
-            _startedDaemon.Start();
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+                    services.AddSingleton<IDeviceConfigurationProvider, DesktopDeviceConfigurationProvider>();
+                    services.AddSingleton<IReportParserProvider, DesktopReportParserProvider>();
+                })
+                .Build<Driver>(out _);
+
+            return new DriverDaemon(driver);
+        });
+
+        _daemon = daemon;
+        WireEvents(daemon);
+        Connected?.Invoke(this, EventArgs.Empty);
     }
 
-    private static string? FindDaemonExecutable()
+    private void WireEvents(DriverDaemon daemon)
     {
-        string baseDir = AppContext.BaseDirectory;
-        string[] candidates =
-        [
-            Path.Combine(baseDir, "OpenTabletDriver.Daemon.exe"),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "OpenTabletDriver.Daemon", "bin", "Debug", "net10.0", "OpenTabletDriver.Daemon.exe")),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "OpenTabletDriver.Daemon", "bin", "Release", "net10.0", "OpenTabletDriver.Daemon.exe"))
-        ];
-
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
-    private long _lastReportDispatchTick;
-    private int _reportDispatchPending;
-    private DebugReportData? _latestReport;
-
-    protected override void OnConnected()
-    {
-        if (Instance == null) return;
-        Instance.Message += (s, e) =>
+        daemon.Message += (s, e) =>
             Application.Current?.Dispatcher.BeginInvoke(() => Message?.Invoke(s, e), System.Windows.Threading.DispatcherPriority.Background);
-        Instance.DeviceReport += (s, e) =>
+
+        daemon.DeviceReport += (s, e) =>
         {
             // Always coalesce high-frequency (266-400Hz) HID reports so the WPF UI thread never floods or freezes
             _latestReport = e;
@@ -94,11 +86,37 @@ public sealed class DaemonClient : RpcClient<IDriverDaemon>
                 }, System.Windows.Threading.DispatcherPriority.Background);
             }
         };
-        Instance.TabletsChanged += (s, e) =>
-            Application.Current?.Dispatcher.BeginInvoke(() => TabletsChanged?.Invoke(s, e));
-        Instance.Resynchronize += (s, e) =>
-            Application.Current?.Dispatcher.BeginInvoke(() => Resynchronize?.Invoke(s, e));
 
-        base.OnConnected();
+        daemon.TabletsChanged += (s, e) =>
+            Application.Current?.Dispatcher.BeginInvoke(() => TabletsChanged?.Invoke(s, e));
+
+        daemon.Resynchronize += (s, e) =>
+            Application.Current?.Dispatcher.BeginInvoke(() => Resynchronize?.Invoke(s, e));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        var daemon = _daemon;
+        _daemon = null;
+
+        if (daemon != null)
+        {
+            try
+            {
+                foreach (var dev in daemon.Driver.InputDevices)
+                    dev.OutputMode?.Dispose();
+                daemon.Driver.Dispose();
+            }
+            catch
+            {
+            }
+            Disconnected?.Invoke(this, EventArgs.Empty);
+        }
+
+        _daemonInstanceLock?.Dispose();
+        _daemonInstanceLock = null;
     }
 }

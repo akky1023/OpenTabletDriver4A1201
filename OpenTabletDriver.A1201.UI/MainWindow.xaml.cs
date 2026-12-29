@@ -126,7 +126,6 @@ public partial class MainWindow : Window
         _daemon.Message += (_, msg) => AppendLog(msg);
 
         SetStatus("接続中...", null);
-        _daemon.TryStartDaemonIfNeeded();
 
         try
         {
@@ -165,14 +164,7 @@ public partial class MainWindow : Window
         _tray = null;
 
         await SetTabletDebugSafeAsync(false);
-
-        if (UiSettings.Current.StopDaemonOnClose)
-        {
-            foreach (var p in Process.GetProcessesByName("OpenTabletDriver.Daemon"))
-            {
-                try { p.Kill(); } catch { }
-            }
-        }
+        _daemon.Dispose();
 
         if (!_isExiting)
         {
@@ -566,7 +558,6 @@ public partial class MainWindow : Window
             ApplyScaleUi(ui.UiScale, save: false);
             ChkAlwaysExpandSidebar.IsChecked = ui.AlwaysExpandSidebar;
             ChkMinimizeToTray.IsChecked = ui.MinimizeToTray;
-            ChkStopDaemonOnClose.IsChecked = ui.StopDaemonOnClose;
             ChkAutoStart.IsChecked = UiSettings.IsAutoStartEnabled();
             if (ui.AlwaysExpandSidebar)
                 SetSidebarExpanded(true, instant: true);
@@ -669,7 +660,6 @@ public partial class MainWindow : Window
         if (_suppressUiEvents) return;
         UiSettings.Current.AlwaysExpandSidebar = ChkAlwaysExpandSidebar.IsChecked == true;
         UiSettings.Current.MinimizeToTray = ChkMinimizeToTray.IsChecked == true;
-        UiSettings.Current.StopDaemonOnClose = ChkStopDaemonOnClose.IsChecked == true;
         UiSettings.Current.Save();
 
         SetSidebarExpanded(UiSettings.Current.AlwaysExpandSidebar);

@@ -67,11 +67,9 @@ public sealed class UiSettings
             if (key == null) return;
             if (enabled)
             {
-                string exe = Path.Combine(AppContext.BaseDirectory, "OpenTabletDriver.Daemon.exe");
-                if (!File.Exists(exe))
-                    exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "OpenTabletDriver.Daemon", "bin", "Debug", "net10.0", "OpenTabletDriver.Daemon.exe"));
-                if (File.Exists(exe))
-                    key.SetValue(RunValueName, $"\"{exe}\"");
+                string? exe = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exe) && File.Exists(exe))
+                    key.SetValue(RunValueName, $"\"{exe}\" --minimized");
             }
             else
             {

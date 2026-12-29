@@ -16,9 +16,9 @@
 ## インストール・起動
 
 ### リリース版を使う場合
-1. [Releases](https://github.com/akky1023/OpenTabletDriver4A1201/releases) から `OpenTabletDriver4A1201-win-x64.zip` をダウンロードして展開します。
+1. [Releases](https://github.com/akky1023/OpenTabletDriver4A1201/releases) から `OpenTabletDriver.A1201.exe` をダウンロードします。
 2. 既存の公式ドライバや通常の OpenTabletDriver が起動している場合は終了します。
-3. `OpenTabletDriver.A1201.exe` を実行します（バックグラウンドの `OpenTabletDriver.Daemon.exe` も自動起動します）。
+3. `OpenTabletDriver.A1201.exe` を実行します（ドライバ内蔵の単一実行ファイルで、ウィンドウを閉じてもタスクトレイに常駐します）。
 
 ### ソースからビルドする場合
 ```powershell
