@@ -360,8 +360,8 @@ public partial class MainWindow : Window
             var bind = _profile.BindingSettings;
             SliderTipThreshold.Value = bind.TipActivationThreshold;
             TxtTipThreshold.Text = $"{bind.TipActivationThreshold:0.#}%";
-            ChkDisablePressure.IsChecked = bind.DisablePressure;
-            ChkDisableTilt.IsChecked = bind.DisableTilt;
+            ChkDisablePressure.IsChecked = !bind.DisablePressure;
+            ChkDisableTilt.IsChecked = !bind.DisableTilt;
 
             var curveFilter = _profile.Filters.FirstOrDefault(f => f?.Path == typeof(PressureCurveFilter).FullName);
             var ptsStr = curveFilter?[nameof(PressureCurveFilter.Points)]?.GetValue<string>();
@@ -926,7 +926,7 @@ public partial class MainWindow : Window
         _sidebarExpanded = expanded;
 
         bool pinMode = UiSettings.Current.AlwaysExpandSidebar;
-        MainContentGrid.Margin = new Thickness(pinMode ? 214 : 76, 14, 18, 14);
+        MainContentGrid.Margin = new Thickness(pinMode ? 208 : 70, 10, 14, 10);
         double targetW = expanded ? 196 : 58;
         double targetBackdrop = (expanded && !pinMode) ? 1.0 : 0.0;
 
@@ -1062,22 +1062,36 @@ public partial class MainWindow : Window
             AreaCol0.Width = new GridLength(1, GridUnitType.Star);
             AreaColGap.Width = new GridLength(0);
             AreaCol1.Width = new GridLength(0);
-            Grid.SetRow(DisplayCard, 1);
+            AreaRow0.Height = new GridLength(1.2, GridUnitType.Star);
+            AreaRowGap.Height = GridLength.Auto;
+            AreaRow1.Height = new GridLength(1, GridUnitType.Star);
+
+            Grid.SetRow(AreaDivider, 1);
+            Grid.SetColumn(AreaDivider, 0);
+            AreaDivider.Width = double.NaN;
+            AreaDivider.Height = 1;
+            AreaDivider.Margin = new Thickness(0, 8, 0, 8);
+
+            Grid.SetRow(DisplayCard, 2);
             Grid.SetColumn(DisplayCard, 0);
-            DisplayCard.Margin = new Thickness(0, 12, 0, 0);
-            TabletCanvas.Height = 380;
-            DisplayCanvas.Height = 290;
         }
         else
         {
             AreaCol0.Width = new GridLength(1.28, GridUnitType.Star);
-            AreaColGap.Width = new GridLength(12);
+            AreaColGap.Width = GridLength.Auto;
             AreaCol1.Width = new GridLength(1, GridUnitType.Star);
+            AreaRow0.Height = new GridLength(1, GridUnitType.Star);
+            AreaRowGap.Height = new GridLength(0);
+            AreaRow1.Height = new GridLength(0);
+
+            Grid.SetRow(AreaDivider, 0);
+            Grid.SetColumn(AreaDivider, 1);
+            AreaDivider.Width = 1;
+            AreaDivider.Height = double.NaN;
+            AreaDivider.Margin = new Thickness(12, 0, 12, 0);
+
             Grid.SetRow(DisplayCard, 0);
             Grid.SetColumn(DisplayCard, 2);
-            DisplayCard.Margin = new Thickness(0);
-            TabletCanvas.Height = 450;
-            DisplayCanvas.Height = 450;
         }
     }
 
@@ -1433,8 +1447,8 @@ public partial class MainWindow : Window
     private void PenOption_Changed(object sender, RoutedEventArgs e)
     {
         if (_suppressUiEvents || _profile == null) return;
-        _profile.BindingSettings.DisablePressure = ChkDisablePressure.IsChecked == true;
-        _profile.BindingSettings.DisableTilt = ChkDisableTilt.IsChecked == true;
+        _profile.BindingSettings.DisablePressure = ChkDisablePressure.IsChecked != true;
+        _profile.BindingSettings.DisableTilt = ChkDisableTilt.IsChecked != true;
         SetUnsaved(true);
     }
 

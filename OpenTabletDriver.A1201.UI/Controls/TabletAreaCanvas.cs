@@ -244,7 +244,7 @@ public class TabletAreaCanvas : FrameworkElement
         if (w < 40 || h < 40) return;
 
         bool light = Services.UiSettings.Current.IsLightTheme;
-        dc.DrawRoundedRectangle(new SolidColorBrush(light ? Color.FromRgb(234, 239, 246) : Color.FromRgb(17, 19, 24)), null, new Rect(0, 0, w, h), 10, 10);
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
 
         double bodyW = LeftBezelMm + ActiveWidthMm + RightBezelMm;
         double bodyH = TopBezelMm + TouchBarHeightMm + ActiveHeightMm + BottomBezelMm;
@@ -252,7 +252,7 @@ public class TabletAreaCanvas : FrameworkElement
         // Rotation-invariant scale based on max(bodyW, bodyH) so 0°/90°/180°/-90° NEVER changes size,
         // while keeping the tablet body much larger and easier to manipulate than diagonal-based scaling!
         double maxSpan = Math.Max(bodyW, bodyH);
-        double pad = 26;
+        double pad = 18;
         double scale = Math.Min((w - pad * 2) / maxSpan, (h - pad * 2) / maxSpan);
         _lastScale = scale;
 
@@ -427,24 +427,5 @@ public class TabletAreaCanvas : FrameworkElement
         dc.DrawGeometry(null, rotPen, rotGeo);
         dc.Pop();
         dc.Pop();
-
-        // Bottom angle indicator only (clean & minimal)
-        DrawText(dc, $"{RotationDeg:0.#}°", 11.5, light ? Color.FromRgb(71, 85, 105) : Color.FromRgb(148, 163, 184),
-            new Point(w / 2.0, h - 18), centerX: true);
-    }
-
-    private void DrawText(DrawingContext dc, string text, double fontSize, Color color, Point pos, bool centerX = false)
-    {
-        var ft = new FormattedText(
-            text,
-            CultureInfo.CurrentUICulture,
-            FlowDirection.LeftToRight,
-            new Typeface("Bizin Gothic Discord"),
-            Math.Clamp(fontSize, 8, 16),
-            new SolidColorBrush(color),
-            VisualTreeHelper.GetDpi(this).PixelsPerDip);
-
-        double x = centerX ? pos.X - ft.Width / 2.0 : pos.X;
-        dc.DrawText(ft, new Point(x, pos.Y));
     }
 }

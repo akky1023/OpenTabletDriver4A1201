@@ -162,7 +162,7 @@ public class PressureCurveCanvas : FrameworkElement
         if (w < 60 || h < 60) return;
 
         bool light = Services.UiSettings.Current.IsLightTheme;
-        dc.DrawRoundedRectangle(new SolidColorBrush(light ? Color.FromRgb(234, 239, 246) : Color.FromRgb(17, 19, 24)), null, new Rect(0, 0, w, h), 10, 10);
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
 
         double leftPad = 36;
         double rightPad = 14;

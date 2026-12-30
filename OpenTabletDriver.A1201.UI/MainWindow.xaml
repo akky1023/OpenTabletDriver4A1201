@@ -24,124 +24,139 @@
         </Grid.LayoutTransform>
 
         <!-- ==================== MAIN CONTENT (fixed 58px left margin in overlay mode, 196px if pinned) ==================== -->
-        <Grid x:Name="MainContentGrid" Background="{DynamicResource BgBaseBrush}" Margin="76,14,18,14">
+        <Grid x:Name="MainContentGrid" Background="{DynamicResource BgBaseBrush}" Margin="70,10,14,10">
 
             <!-- ========== PAGE 1: AREA & ORIENTATION ========== -->
-            <ScrollViewer x:Name="PageArea" VerticalScrollBarVisibility="Auto" Visibility="Visible">
-                <StackPanel>
-                    <!-- Header -->
-                    <TextBlock Text="エリア・向き" FontSize="19" FontWeight="Bold" Margin="0,0,0,12" />
+            <Grid x:Name="PageArea" Visibility="Visible">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                    <!-- Responsive Split Grid -->
-                    <Grid x:Name="AreaSplitGrid">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition x:Name="AreaCol0" Width="1.28*" />
-                            <ColumnDefinition x:Name="AreaColGap" Width="12" />
-                            <ColumnDefinition x:Name="AreaCol1" Width="1*" />
-                        </Grid.ColumnDefinitions>
+                <!-- Header -->
+                <TextBlock Grid.Row="0" Text="エリア・向き" FontSize="18" FontWeight="Bold" Margin="0,0,0,8" />
+
+                <!-- Responsive Split Grid (frameless panes separated by a single hairline divider) -->
+                <Grid x:Name="AreaSplitGrid" Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="AreaCol0" Width="1.28*" />
+                        <ColumnDefinition x:Name="AreaColGap" Width="Auto" />
+                        <ColumnDefinition x:Name="AreaCol1" Width="1*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="AreaRow0" Height="*" />
+                        <RowDefinition x:Name="AreaRowGap" Height="0" />
+                        <RowDefinition x:Name="AreaRow1" Height="0" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Tablet Area Pane -->
+                    <Grid x:Name="TabletCard" Grid.Row="0" Grid.Column="0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Tablet Area Card -->
-                        <Border x:Name="TabletCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" Padding="14">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="タブレット" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource InfoBadge}"
-                                                ToolTip="Shiftを押しながら回転ハンドルをドラッグすると自由角度にできます。">
-                                            <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        </Border>
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                                        <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="フルエリアに戻す" Click="BtnTabletFull_Click">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgFullArea}" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="出力先モニターと同じアスペクト比に合わせる" Click="BtnMatchAspect_Click">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgAspect}" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="エリアを中央に揃える" Click="BtnTabletCenter_Click">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgCenter}" />
-                                        </Button>
-                                        <ToggleButton x:Name="ChkLockAspect" Style="{StaticResource IconToggle}" ToolTip="リサイズ時にアスペクト比を固定する" Checked="AreaOption_Changed" Unchecked="AreaOption_Changed">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgLock}" />
-                                        </ToggleButton>
-                                    </StackPanel>
-                                </DockPanel>
-
-                                <controls:TabletAreaCanvas x:Name="TabletCanvas" Height="450" />
-
-                                <!-- Seamless Inline Editable Metrics Bar -->
-                                <WrapPanel HorizontalAlignment="Center" Margin="0,8,0,0" VerticalAlignment="Center">
-                                    <TextBox x:Name="TxtTabW" Style="{StaticResource InlineValueBox}" MinWidth="48" ToolTip="クリックして幅を直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <TextBlock Text="×" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" />
-                                    <TextBox x:Name="TxtTabH" Style="{StaticResource InlineValueBox}" MinWidth="48" ToolTip="クリックして高さを直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <Button x:Name="BtnToggleUnit" Content="mm" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}"
-                                            FontSize="12" FontWeight="SemiBold" Padding="4,1" Cursor="Hand" ToolTip="クリックで単位を mm ⇔ 物理px 切替" Click="BtnToggleUnit_Click" />
-
-                                    <TextBlock Text="|" Foreground="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center" Margin="8,0" />
-                                    <TextBlock Text="中心" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,3,0" />
-                                    <TextBox x:Name="TxtTabX" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして中心Xを直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <TextBlock Text="," Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="1,0" />
-                                    <TextBox x:Name="TxtTabY" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして中心Yを直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-
-                                    <TextBlock Text="|" Foreground="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center" Margin="8,0" />
-                                    <TextBox x:Name="TxtTabRot" Style="{StaticResource InlineValueBox}" MinWidth="34" ToolTip="クリックして自由な角度 (-180°を超え180°以下) を直接入力" LostFocus="TabletRotationNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <TextBlock Text="°" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                </WrapPanel>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="タブレット" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource InfoBadge}"
+                                        ToolTip="Shiftを押しながら回転ハンドルをドラッグすると自由角度にできます。">
+                                    <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Border>
                             </StackPanel>
-                        </Border>
 
-                        <!-- Display Area Card -->
-                        <Border x:Name="DisplayCard" Grid.Row="0" Grid.Column="2" Style="{StaticResource CardStyle}" Padding="14">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="モニター" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource InfoBadge}"
-                                                ToolTip="モニターをクリックするとその画面全体に自動で合います。">
-                                            <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        </Border>
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                                        <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="全モニター (仮想デスクトップ全体) に合わせる" Click="BtnDisplayFull_Click">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgFullArea}" />
-                                        </Button>
-                                        <ToggleButton x:Name="ChkClipping" Style="{StaticResource IconToggle}" Margin="0,0,6,0" ToolTip="領域外クリッピングを有効化（エリア外に出たカーソルを端に留める）" Checked="AreaOption_Changed" Unchecked="AreaOption_Changed">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgClip}" />
-                                        </ToggleButton>
-                                        <ToggleButton x:Name="ChkAreaLimiting" Style="{StaticResource IconToggle}" ToolTip="指定エリア外ではカーソルを動かさない" Checked="AreaOption_Changed" Unchecked="AreaOption_Changed">
-                                            <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgLimit}" />
-                                        </ToggleButton>
-                                    </StackPanel>
-                                </DockPanel>
-
-                                <controls:DisplayAreaCanvas x:Name="DisplayCanvas" Height="450" />
-
-                                <!-- Seamless Inline Editable Monitor Metrics Bar -->
-                                <WrapPanel HorizontalAlignment="Center" Margin="0,8,0,0" VerticalAlignment="Center">
-                                    <TextBox x:Name="TxtDispW" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして画面幅(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <TextBlock Text="×" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" />
-                                    <TextBox x:Name="TxtDispH" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして画面高さ(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <TextBlock Text="px" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="3,0,0,0" />
-
-                                    <TextBlock Text="|" Foreground="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center" Margin="8,0" />
-                                    <TextBlock Text="中心" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,3,0" />
-                                    <TextBox x:Name="TxtDispX" Style="{StaticResource InlineValueBox}" MinWidth="44" ToolTip="クリックして画面中心X(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                    <TextBlock Text="," Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="1,0" />
-                                    <TextBox x:Name="TxtDispY" Style="{StaticResource InlineValueBox}" MinWidth="44" ToolTip="クリックして画面中心Y(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
-                                </WrapPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="フルエリアに戻す" Click="BtnTabletFull_Click">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgFullArea}" />
+                                </Button>
+                                <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="出力先モニターと同じアスペクト比に合わせる" Click="BtnMatchAspect_Click">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgAspect}" />
+                                </Button>
+                                <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="エリアを中央に揃える" Click="BtnTabletCenter_Click">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgCenter}" />
+                                </Button>
+                                <ToggleButton x:Name="ChkLockAspect" Style="{StaticResource IconToggle}" ToolTip="リサイズ時にアスペクト比を固定する" Checked="AreaOption_Changed" Unchecked="AreaOption_Changed">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgLock}" />
+                                </ToggleButton>
                             </StackPanel>
-                        </Border>
+                        </DockPanel>
+
+                        <controls:TabletAreaCanvas x:Name="TabletCanvas" Grid.Row="1" MinHeight="220" />
+
+                        <!-- Seamless Inline Editable Metrics Bar -->
+                        <WrapPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,6,0,0" VerticalAlignment="Center">
+                            <TextBox x:Name="TxtTabW" Style="{StaticResource InlineValueBox}" MinWidth="48" ToolTip="クリックして幅を直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <TextBlock Text="×" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" />
+                            <TextBox x:Name="TxtTabH" Style="{StaticResource InlineValueBox}" MinWidth="48" ToolTip="クリックして高さを直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <Button x:Name="BtnToggleUnit" Content="mm" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}"
+                                    FontSize="12" FontWeight="SemiBold" Padding="4,1" Cursor="Hand" ToolTip="クリックで単位を mm ⇔ 物理px 切替" Click="BtnToggleUnit_Click" />
+
+                            <TextBlock Text="|" Foreground="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center" Margin="8,0" />
+                            <TextBlock Text="中心" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBox x:Name="TxtTabX" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして中心Xを直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <TextBlock Text="," Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="1,0" />
+                            <TextBox x:Name="TxtTabY" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして中心Yを直接入力" LostFocus="TabletNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+
+                            <TextBlock Text="|" Foreground="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center" Margin="8,0" />
+                            <TextBox x:Name="TxtTabRot" Style="{StaticResource InlineValueBox}" MinWidth="34" ToolTip="クリックして自由な角度 (-180°を超え180°以下) を直接入力" LostFocus="TabletRotationNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <TextBlock Text="°" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                        </WrapPanel>
                     </Grid>
-                </StackPanel>
-            </ScrollViewer>
+
+                    <!-- Single Hairline Divider -->
+                    <Border x:Name="AreaDivider" Grid.Row="0" Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtleBrush}" Margin="12,0" />
+
+                    <!-- Display Area Pane -->
+                    <Grid x:Name="DisplayCard" Grid.Row="0" Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="モニター" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource InfoBadge}"
+                                        ToolTip="モニターをクリックするとその画面全体に自動で合います。">
+                                    <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                <Button Style="{StaticResource IconButton}" Margin="0,0,6,0" ToolTip="全モニター (仮想デスクトップ全体) に合わせる" Click="BtnDisplayFull_Click">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgFullArea}" />
+                                </Button>
+                                <ToggleButton x:Name="ChkClipping" Style="{StaticResource IconToggle}" Margin="0,0,6,0" ToolTip="領域外クリッピングを有効化（エリア外に出たカーソルを端に留める）" Checked="AreaOption_Changed" Unchecked="AreaOption_Changed">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgClip}" />
+                                </ToggleButton>
+                                <ToggleButton x:Name="ChkAreaLimiting" Style="{StaticResource IconToggle}" ToolTip="指定エリア外ではカーソルを動かさない" Checked="AreaOption_Changed" Unchecked="AreaOption_Changed">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgLimit}" />
+                                </ToggleButton>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <controls:DisplayAreaCanvas x:Name="DisplayCanvas" Grid.Row="1" MinHeight="200" />
+
+                        <!-- Seamless Inline Editable Monitor Metrics Bar -->
+                        <WrapPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,6,0,0" VerticalAlignment="Center">
+                            <TextBox x:Name="TxtDispW" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして画面幅(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <TextBlock Text="×" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" />
+                            <TextBox x:Name="TxtDispH" Style="{StaticResource InlineValueBox}" MinWidth="46" ToolTip="クリックして画面高さ(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <TextBlock Text="px" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="3,0,0,0" />
+
+                            <TextBlock Text="|" Foreground="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center" Margin="8,0" />
+                            <TextBlock Text="中心" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBox x:Name="TxtDispX" Style="{StaticResource InlineValueBox}" MinWidth="44" ToolTip="クリックして画面中心X(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                            <TextBlock Text="," Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="1,0" />
+                            <TextBox x:Name="TxtDispY" Style="{StaticResource InlineValueBox}" MinWidth="44" ToolTip="クリックして画面中心Y(px)を直接入力" LostFocus="DisplayNumeric_LostFocus" KeyDown="InlineNumeric_KeyDown" />
+                        </WrapPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
 
             <!-- ========== PAGE 2: ALL BUTTONS (PHYSICAL + TOUCH BAR + PEN SIDE BUTTONS) ========== -->
             <Grid x:Name="PageKeys" Visibility="Collapsed">
@@ -151,9 +166,9 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid Grid.Row="0" Margin="0,0,0,8">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-                        <TextBlock Text="ボタン・タッチバー・ペン" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Text="ボタン・タッチバー・ペン" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
                         <TextBlock x:Name="TxtLastTriggeredKey" Text="" FontSize="12" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="14,0,0,0" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
@@ -162,8 +177,8 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Layer Switcher Bar -->
-                <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="10,8" Margin="0,0,0,12">
+                <!-- Layer Switcher Bar (frameless bottom hairline) -->
+                <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,0,4">
                     <DockPanel LastChildFill="True">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                             <TextBlock Text="名前:" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
@@ -185,273 +200,273 @@
                 </Border>
 
                 <!-- Full-Width Hardware Diagram + Frameless Eva-HUD Inline Keybind Shelf -->
-                <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="10">
-                    <Grid x:Name="KeysCanvasContainer">
-                        <controls:TabletKeysCanvas x:Name="KeysCanvas" SizeChanged="KeysCanvas_SizeChanged" />
+                <Grid x:Name="KeysCanvasContainer" Grid.Row="2">
+                    <controls:TabletKeysCanvas x:Name="KeysCanvas" SizeChanged="KeysCanvas_SizeChanged" />
 
-                        <!-- Frameless Inline HUD Controls emerging cleanly upward from the extended shelf line -->
-                        <Grid x:Name="InlineBarClipHost"
-                              HorizontalAlignment="Left"
-                              VerticalAlignment="Top"
-                              ClipToBounds="True"
-                              Visibility="Collapsed">
-                            <Grid.RenderTransform>
-                                <TranslateTransform x:Name="InlineHostPosTransform" X="0" Y="0" />
-                            </Grid.RenderTransform>
+                    <!-- Frameless Inline HUD Controls emerging cleanly upward from the extended shelf line -->
+                    <Grid x:Name="InlineBarClipHost"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Top"
+                          ClipToBounds="True"
+                          Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="InlineHostPosTransform" X="0" Y="0" />
+                        </Grid.RenderTransform>
 
-                            <StackPanel x:Name="InlineKeybindBar"
-                                        Orientation="Horizontal"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Bottom"
-                                        Opacity="0">
-                                <StackPanel.RenderTransform>
-                                    <TranslateTransform x:Name="InlineBarTranslate" X="0" Y="14" />
-                                </StackPanel.RenderTransform>
+                        <StackPanel x:Name="InlineKeybindBar"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Bottom"
+                                    Opacity="0">
+                            <StackPanel.RenderTransform>
+                                <TranslateTransform x:Name="InlineBarTranslate" X="0" Y="14" />
+                            </StackPanel.RenderTransform>
 
-                                <!-- Prominent Assigned Shortcut -->
-                                <TextBlock x:Name="TxtSelectedKeyCurrent"
-                                           Text="未割り当て"
-                                           FontSize="15"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           VerticalAlignment="Center"
-                                           MaxWidth="210"
-                                           TextTrimming="CharacterEllipsis"
-                                           Margin="4,0,8,0" />
+                            <!-- Prominent Assigned Shortcut -->
+                            <TextBlock x:Name="TxtSelectedKeyCurrent"
+                                       Text="未割り当て"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       MaxWidth="210"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="4,0,8,0" />
 
-                                <!-- Single-button Help Mode Toggle (replaces duplicate label; click to flip Hold <-> Toggle) -->
-                                <Button x:Name="BtnHelpModeToggleSingle"
-                                        Content="長押し"
-                                        Visibility="Collapsed"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Padding="7,2"
-                                        FontSize="10.5"
-                                        Margin="0,0,6,0"
-                                        VerticalAlignment="Center"
-                                        ToolTip="クリックで 長押し ⇔ 切り替え を変更"
-                                        Click="BtnHelpModeToggleSingle_Click" />
+                            <!-- Single-button Help Mode Toggle (replaces duplicate label; click to flip Hold <-> Toggle) -->
+                            <Button x:Name="BtnHelpModeToggleSingle"
+                                    Content="長押し"
+                                    Visibility="Collapsed"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Padding="7,2"
+                                    FontSize="10.5"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    ToolTip="クリックで 長押し ⇔ 切り替え を変更"
+                                    Click="BtnHelpModeToggleSingle_Click" />
 
-                                <!-- 3 Frameless Square HUD Action Buttons: Record (●), Clear (Trash), Preset Kebab (⋮) -->
-                                <Button x:Name="BtnCaptureKey" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
-                                        Background="Transparent" BorderThickness="0"
-                                        ToolTip="キー・マウス入力を記録" Click="BtnCaptureKey_Click">
-                                    <Grid>
-                                        <Ellipse x:Name="IconRecordDot" Width="11" Height="11" Fill="#EF4444" />
-                                        <Rectangle x:Name="IconRecordStop" Width="9" Height="9" RadiusX="2" RadiusY="2" Fill="#EF4444" Visibility="Collapsed" />
-                                    </Grid>
-                                </Button>
+                            <!-- 3 Frameless Square HUD Action Buttons: Record (●), Clear (Trash), Preset Kebab (⋮) -->
+                            <Button x:Name="BtnCaptureKey" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
+                                    Background="Transparent" BorderThickness="0"
+                                    ToolTip="キー・マウス入力を記録" Click="BtnCaptureKey_Click">
+                                <Grid>
+                                    <Ellipse x:Name="IconRecordDot" Width="11" Height="11" Fill="#EF4444" />
+                                    <Rectangle x:Name="IconRecordStop" Width="9" Height="9" RadiusX="2" RadiusY="2" Fill="#EF4444" Visibility="Collapsed" />
+                                </Grid>
+                            </Button>
 
-                                <Button x:Name="BtnClearBinding" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
-                                        Background="Transparent" BorderThickness="0"
-                                        ToolTip="割り当てを解除" Click="BtnClearBinding_Click">
-                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgTrash}" Width="13" Height="13" />
-                                </Button>
+                            <Button x:Name="BtnClearBinding" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
+                                    Background="Transparent" BorderThickness="0"
+                                    ToolTip="割り当てを解除" Click="BtnClearBinding_Click">
+                                <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgTrash}" Width="13" Height="13" />
+                            </Button>
 
-                                <Button x:Name="BtnPresetKebab" Style="{StaticResource IconButton}" Width="24" Height="26"
-                                        Background="Transparent" BorderThickness="0"
-                                        ToolTip="プリセットから選択" Click="BtnPresetKebab_Click">
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                        <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
-                                        <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
-                                        <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
+                            <Button x:Name="BtnPresetKebab" Style="{StaticResource IconButton}" Width="24" Height="26"
+                                    Background="Transparent" BorderThickness="0"
+                                    ToolTip="プリセットから選択" Click="BtnPresetKebab_Click">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
+                                    <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
+                                    <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
-                </Border>
+                </Grid>
             </Grid>
 
             <!-- ========== PAGE 3: PRESSURE & PEN FEEL ========== -->
-            <ScrollViewer x:Name="PagePen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel>
-                    <Grid Margin="0,0,0,14">
-                        <TextBlock Text="筆圧・ペン設定" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Left" />
+            <Grid x:Name="PagePen" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                        <!-- Right-aligned Output Mode Switcher (Windows Ink / Absolute / Relative) -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                            <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="4">
-                                <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="BtnModeWindowsInk" Content="Windows Ink" Style="{StaticResource PrimaryButton}" Padding="13,6" FontSize="12"
-                                            ToolTip="Windows Ink 出力（筆圧・傾き対応）" Click="BtnModeWindowsInk_Click" Margin="0,0,4,0" />
-                                    <Button x:Name="BtnModeAbsolute" Content="絶対座標" Style="{StaticResource SecondaryButton}" Padding="13,6" FontSize="12" BorderThickness="0"
-                                            ToolTip="絶対座標マウス出力" Click="BtnModeAbsolute_Click" Margin="0,0,4,0" />
-                                    <Button x:Name="BtnModeRelative" Content="相対座標" Style="{StaticResource SecondaryButton}" Padding="13,6" FontSize="12" BorderThickness="0"
-                                            ToolTip="相対座標マウス出力（トラックパッド風）" Click="BtnModeRelative_Click" />
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource InfoBadge}" Margin="8,0,0,0"
-                                    ToolTip="筆圧・傾きを使う場合は Windows Ink を選択してください。">
-                                <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
-                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            </Border>
-                        </StackPanel>
-                    </Grid>
+                <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <TextBlock Text="筆圧・ペン設定" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Left" />
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.4*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="1*" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Left: Large CLIP STUDIO Style Pressure Curve -->
-                        <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="16">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="筆圧カーブ" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource InfoBadge}"
-                                                ToolTip="左クリックで制御点を追加（最大6点）、右クリックで削除できます。">
-                                            <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        </Border>
-                                    </StackPanel>
-                                    <TextBlock x:Name="TxtLivePressure" Text="0% → 0%" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" FontSize="12.5" VerticalAlignment="Center" />
-                                </DockPanel>
-
-                                <controls:PressureCurveCanvas x:Name="PressureCanvas" Height="360" Margin="0,0,0,10" />
-
-                                <ProgressBar x:Name="BarLivePressure" Minimum="0" Maximum="8191" Height="8" Background="{DynamicResource BgElevatedBrush}" Foreground="{DynamicResource SuccessBrush}" BorderThickness="0" Margin="0,0,0,12" />
-
-                                <UniformGrid Columns="4">
-                                    <Button Content="標準" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="0,0,6,0" Tag="linear" Click="BtnPressurePreset_Click" />
-                                    <Button Content="柔らかめ" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="3,0,3,0" Tag="soft" Click="BtnPressurePreset_Click" />
-                                    <Button Content="硬め" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="3,0,3,0" Tag="hard" Click="BtnPressurePreset_Click" />
-                                    <Button Content="S字" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="6,0,0,0" Tag="scurve" Click="BtnPressurePreset_Click" />
-                                </UniformGrid>
+                    <!-- Right-aligned Output Mode Switcher (Windows Ink / Absolute / Relative) -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnModeWindowsInk" Content="Windows Ink" Style="{StaticResource PrimaryButton}" Padding="13,5" FontSize="12"
+                                        ToolTip="Windows Ink 出力（筆圧・傾き対応）" Click="BtnModeWindowsInk_Click" Margin="0,0,4,0" />
+                                <Button x:Name="BtnModeAbsolute" Content="絶対座標" Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12" BorderThickness="0"
+                                        ToolTip="絶対座標マウス出力" Click="BtnModeAbsolute_Click" Margin="0,0,4,0" />
+                                <Button x:Name="BtnModeRelative" Content="相対座標" Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12" BorderThickness="0"
+                                        ToolTip="相対座標マウス出力（トラックパッド風）" Click="BtnModeRelative_Click" />
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource InfoBadge}" Margin="8,0,0,0"
+                                ToolTip="筆圧・傾きを使う場合は Windows Ink を選択してください。">
+                            <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
 
-                        <!-- Right: Threshold, Toggles & Live Pen Telemetry -->
-                        <StackPanel Grid.Column="2">
-                            <Border Style="{StaticResource CardStyle}" Padding="16" Margin="0,0,0,12">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="ペン先しきい値" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
-                                            <Border Style="{StaticResource InfoBadge}"
-                                                    ToolTip="クリックとして反応し始める最小筆圧です。">
-                                                <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
-                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock x:Name="TxtTipThreshold" Text="1%" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="13" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                    <Slider x:Name="SliderTipThreshold" Minimum="0" Maximum="100" Value="1" Margin="0,0,0,16" ValueChanged="SliderTipThreshold_ValueChanged" />
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.45*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="1*" MaxWidth="360" />
+                    </Grid.ColumnDefinitions>
 
-                                    <CheckBox x:Name="ChkDisablePressure" Content="筆圧を無効化" Margin="0,0,0,10" Checked="PenOption_Changed" Unchecked="PenOption_Changed" />
-                                    <CheckBox x:Name="ChkDisableTilt" Content="傾き検知を無効化" Checked="PenOption_Changed" Unchecked="PenOption_Changed" />
-                                </StackPanel>
-                            </Border>
+                    <!-- Left: Large CLIP STUDIO Style Pressure Curve -->
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                            <Border Style="{StaticResource CardStyle}" Padding="16">
-                                <StackPanel>
-                                    <TextBlock Text="ライブ状態" Style="{StaticResource SectionTitle}" />
-                                    <UniformGrid Columns="3">
-                                        <StackPanel Margin="0,0,4,0">
-                                            <TextBlock Text="座標" Style="{StaticResource SubLabel}" />
-                                            <TextBlock x:Name="TxtLivePos" Text="0, 0" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                        </StackPanel>
-                                        <StackPanel Margin="4,0,4,0">
-                                            <TextBlock Text="傾き" Style="{StaticResource SubLabel}" />
-                                            <TextBlock x:Name="TxtLiveTilt" Text="0°, 0°" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                        </StackPanel>
-                                        <StackPanel Margin="4,0,0,0">
-                                            <TextBlock Text="状態" Style="{StaticResource SubLabel}" />
-                                            <TextBlock x:Name="TxtLivePenBtns" Text="待機中" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </UniformGrid>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="筆圧カーブ" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource InfoBadge}"
+                                        ToolTip="左クリックで制御点を追加（最大6点）、右クリックで削除できます。">
+                                    <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtLivePressure" Text="0% → 0%" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" FontSize="12.5" VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <controls:PressureCurveCanvas x:Name="PressureCanvas" Grid.Row="1" MinHeight="240" Margin="0,0,0,8" />
+
+                        <ProgressBar x:Name="BarLivePressure" Grid.Row="2" Minimum="0" Maximum="8191" Height="7" Background="{DynamicResource BgElevatedBrush}" Foreground="{DynamicResource SuccessBrush}" BorderThickness="0" Margin="0,0,0,10" />
+
+                        <UniformGrid Grid.Row="3" Columns="4">
+                            <Button Content="標準" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="0,0,6,0" Tag="linear" Click="BtnPressurePreset_Click" />
+                            <Button Content="柔らかめ" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="3,0,3,0" Tag="soft" Click="BtnPressurePreset_Click" />
+                            <Button Content="硬め" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="3,0,3,0" Tag="hard" Click="BtnPressurePreset_Click" />
+                            <Button Content="S字" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="6,0,0,0" Tag="scurve" Click="BtnPressurePreset_Click" />
+                        </UniformGrid>
                     </Grid>
-                </StackPanel>
-            </ScrollViewer>
+
+                    <!-- Single Vertical Divider -->
+                    <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderSubtleBrush}" Margin="14,0" />
+
+                    <!-- Right: Threshold, Toggles & Live Pen Telemetry -->
+                    <StackPanel Grid.Column="2">
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="ペン先しきい値" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource InfoBadge}"
+                                        ToolTip="クリックとして反応し始める最小筆圧です。">
+                                    <Path Data="{StaticResource SvgInfo}" Width="11" Height="11" Stretch="Uniform"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtTipThreshold" Text="1%" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="13" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Slider x:Name="SliderTipThreshold" Minimum="0" Maximum="100" Value="1" Margin="0,0,0,14" ValueChanged="SliderTipThreshold_ValueChanged" />
+
+                        <CheckBox x:Name="ChkDisablePressure" Content="筆圧を有効にする" Margin="0,0,0,10" Checked="PenOption_Changed" Unchecked="PenOption_Changed" />
+                        <CheckBox x:Name="ChkDisableTilt" Content="傾き検知を有効にする" Checked="PenOption_Changed" Unchecked="PenOption_Changed" />
+
+                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14" />
+
+                        <TextBlock Text="ライブ状態" Style="{StaticResource SectionTitle}" />
+                        <UniformGrid Columns="3">
+                            <StackPanel Margin="0,0,4,0">
+                                <TextBlock Text="座標" Style="{StaticResource SubLabel}" />
+                                <TextBlock x:Name="TxtLivePos" Text="0, 0" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="4,0,4,0">
+                                <TextBlock Text="傾き" Style="{StaticResource SubLabel}" />
+                                <TextBlock x:Name="TxtLiveTilt" Text="0°, 0°" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="4,0,0,0">
+                                <TextBlock Text="状態" Style="{StaticResource SubLabel}" />
+                                <TextBlock x:Name="TxtLivePenBtns" Text="待機中" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Grid>
+            </Grid>
 
             <!-- ========== PAGE 4: APP SETTINGS & DIAGNOSTICS ========== -->
             <ScrollViewer x:Name="PageDiag" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="設定" FontSize="19" FontWeight="Bold" Margin="0,0,0,14" />
+                    <TextBlock Text="設定" FontSize="18" FontWeight="Bold" Margin="0,0,0,10" />
 
-                    <!-- Card 1: Appearance -->
-                    <Border Style="{StaticResource CardStyle}" Padding="18" Margin="0,0,0,14">
-                        <StackPanel>
-                            <TextBlock Text="外観・表示" Style="{StaticResource SectionTitle}" />
+                    <!-- Sections 1 & 2: Appearance + General & Startup (centered with max width) -->
+                    <StackPanel MaxWidth="480">
+                        <!-- Section 1: Appearance -->
+                        <TextBlock Text="外観・表示" Style="{StaticResource SectionTitle}" />
 
-                            <!-- Theme Row -->
-                            <Grid Margin="0,0,0,14">
-                                <TextBlock Text="テーマ" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                <Border HorizontalAlignment="Right" Background="{DynamicResource BgBaseBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="BtnThemeDark" Content="ダーク" Style="{StaticResource PrimaryButton}" Padding="14,5" FontSize="12" Margin="0,0,3,0" Click="BtnThemeDark_Click" />
-                                        <Button x:Name="BtnThemeLight" Content="ライト" Style="{StaticResource SecondaryButton}" Padding="14,5" FontSize="12" BorderThickness="0" Click="BtnThemeLight_Click" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-
-                            <!-- Font / UI Scale Row -->
-                            <Grid Margin="0,0,0,14">
-                                <TextBlock Text="文字サイズ" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                <Border HorizontalAlignment="Right" Background="{DynamicResource BgBaseBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="BtnScale100" Content="標準" Style="{StaticResource PrimaryButton}" Padding="13,5" FontSize="12" Margin="0,0,3,0" Tag="1.0" Click="BtnScale_Click" />
-                                        <Button x:Name="BtnScale115" Content="大" Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12" BorderThickness="0" Margin="0,0,3,0" Tag="1.15" Click="BtnScale_Click" />
-                                        <Button x:Name="BtnScale130" Content="特大" Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12" BorderThickness="0" Tag="1.3" Click="BtnScale_Click" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-
-                            <CheckBox x:Name="ChkAlwaysExpandSidebar" Content="サイドバーを常に展開して固定する" Margin="0,0,0,12" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
-
-                            <CheckBox x:Name="ChkEnableAnimations" Content="アニメーションを有効にする" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
-
-                            <!-- Animation Speed Row -->
-                            <Grid x:Name="PanelAnimSpeed">
-                                <TextBlock Text="アニメーション速度" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                <Border HorizontalAlignment="Right" Background="{DynamicResource BgBaseBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="BtnAnimSlow" Content="ゆっくり" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" BorderThickness="0" Margin="0,0,3,0" Tag="0.55" Click="BtnAnimSpeed_Click" />
-                                        <Button x:Name="BtnAnimNormal" Content="標準" Style="{StaticResource PrimaryButton}" Padding="12,5" FontSize="12" Margin="0,0,3,0" Tag="1.0" Click="BtnAnimSpeed_Click" />
-                                        <Button x:Name="BtnAnimFast" Content="速い" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" BorderThickness="0" Tag="1.8" Click="BtnAnimSpeed_Click" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Card 2: General & Startup -->
-                    <Border Style="{StaticResource CardStyle}" Padding="18" Margin="0,0,0,14">
-                        <StackPanel>
-                            <TextBlock Text="一般・起動" Style="{StaticResource SectionTitle}" />
-
-                            <CheckBox x:Name="ChkMinimizeToTray" Content="ウィンドウを閉じたときにタスクトレイに常駐する" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
-                            <CheckBox x:Name="ChkAutoStart" Content="Windows 起動時にタスクトレイで自動起動する" Margin="0,0,0,14" Checked="ChkAutoStart_Changed" Unchecked="ChkAutoStart_Changed" />
-
-                            <WrapPanel>
-                                <Button Content="設定フォルダを開く" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,8,0" Click="BtnOpenConfigFolder_Click" />
-                                <Button Content="全設定リセット" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Click="BtnResetSettings_Click" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Card 3: Live Diagnostics & Daemon Log (placed at the bottom) -->
-                    <Border Style="{StaticResource CardStyle}" Padding="18">
-                        <StackPanel>
-                            <TextBlock Text="ライブ診断・ログ" Style="{StaticResource SectionTitle}" />
-
-                            <Border Background="{DynamicResource BgElevatedBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,12">
-                                <StackPanel>
-                                    <TextBlock x:Name="TxtDiagReportType" Text="待機中..." FontSize="12" Foreground="{DynamicResource AccentBrush}" />
-                                    <TextBlock x:Name="TxtDiagRawHex" Text="Raw: --" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" />
-                                    <TextBlock x:Name="TxtDiagAuxState" Text="Buttons: --" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" Margin="0,3,0,0" />
+                        <!-- Theme Row -->
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="テーマ" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <Border HorizontalAlignment="Right" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnThemeDark" Content="ダーク" Style="{StaticResource PrimaryButton}" Padding="14,5" FontSize="12" Margin="0,0,3,0" Click="BtnThemeDark_Click" />
+                                    <Button x:Name="BtnThemeLight" Content="ライト" Style="{StaticResource SecondaryButton}" Padding="14,5" FontSize="12" BorderThickness="0" Click="BtnThemeLight_Click" />
                                 </StackPanel>
                             </Border>
+                        </Grid>
 
-                            <TextBox x:Name="TxtLogs" IsReadOnly="True" Height="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                     FontSize="11.5" AcceptsReturn="True" VerticalContentAlignment="Top" />
-                        </StackPanel>
-                    </Border>
+                        <!-- Font / UI Scale Row -->
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="文字サイズ" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <Border HorizontalAlignment="Right" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnScale100" Content="標準" Style="{StaticResource PrimaryButton}" Padding="13,5" FontSize="12" Margin="0,0,3,0" Tag="1.0" Click="BtnScale_Click" />
+                                    <Button x:Name="BtnScale115" Content="大" Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12" BorderThickness="0" Margin="0,0,3,0" Tag="1.15" Click="BtnScale_Click" />
+                                    <Button x:Name="BtnScale130" Content="特大" Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12" BorderThickness="0" Tag="1.3" Click="BtnScale_Click" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <CheckBox x:Name="ChkAlwaysExpandSidebar" Content="サイドバーを常に展開して固定する" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+
+                        <CheckBox x:Name="ChkEnableAnimations" Content="アニメーションを有効にする" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+
+                        <!-- Animation Speed Row -->
+                        <Grid x:Name="PanelAnimSpeed">
+                            <TextBlock Text="アニメーション速度" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <Border HorizontalAlignment="Right" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnAnimSlow" Content="ゆっくり" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" BorderThickness="0" Margin="0,0,3,0" Tag="0.55" Click="BtnAnimSpeed_Click" />
+                                    <Button x:Name="BtnAnimNormal" Content="標準" Style="{StaticResource PrimaryButton}" Padding="12,5" FontSize="12" Margin="0,0,3,0" Tag="1.0" Click="BtnAnimSpeed_Click" />
+                                    <Button x:Name="BtnAnimFast" Content="速い" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" BorderThickness="0" Tag="1.8" Click="BtnAnimSpeed_Click" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14" />
+
+                        <!-- Section 2: General & Startup -->
+                        <TextBlock Text="一般・起動" Style="{StaticResource SectionTitle}" />
+
+                        <CheckBox x:Name="ChkMinimizeToTray" Content="ウィンドウを閉じたときにタスクトレイに常駐する" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+                        <CheckBox x:Name="ChkAutoStart" Content="Windows 起動時にタスクトレイで自動起動する" Margin="0,0,0,12" Checked="ChkAutoStart_Changed" Unchecked="ChkAutoStart_Changed" />
+
+                        <WrapPanel>
+                            <Button Content="設定フォルダを開く" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,8,0" Click="BtnOpenConfigFolder_Click" />
+                            <Button Content="全設定リセット" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Click="BtnResetSettings_Click" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14" />
+
+                    <!-- Section 3: Live Diagnostics & Daemon Log -->
+                    <StackPanel>
+                        <TextBlock Text="ライブ診断・ログ" Style="{StaticResource SectionTitle}" />
+
+                        <Border BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtDiagReportType" Text="待機中..." FontSize="12" Foreground="{DynamicResource AccentBrush}" />
+                                <TextBlock x:Name="TxtDiagRawHex" Text="Raw: --" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" />
+                                <TextBlock x:Name="TxtDiagAuxState" Text="Buttons: --" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBox x:Name="TxtLogs" IsReadOnly="True" Height="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                 FontSize="11.5" AcceptsReturn="True" VerticalContentAlignment="Top" />
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

@@ -306,10 +306,7 @@ public class TabletKeysCanvas : FrameworkElement
         if (w < 200 || h < 240) return;
 
         bool light = Services.UiSettings.Current.IsLightTheme;
-        dc.DrawRoundedRectangle(
-            new SolidColorBrush(light ? Color.FromRgb(234, 239, 246) : Color.FromRgb(17, 19, 24)),
-            null,
-            new Rect(0, 0, w, h), 10, 10);
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
 
         // Top symmetric isosceles triangle space for T1..T16 (compact & locked to tablet group)
         double topPad = 14;

@@ -195,12 +195,12 @@ public class DisplayAreaCanvas : FrameworkElement
         if (w < 30 || h < 30) return;
 
         bool light = Services.UiSettings.Current.IsLightTheme;
-        dc.DrawRoundedRectangle(new SolidColorBrush(light ? Color.FromRgb(234, 239, 246) : Color.FromRgb(17, 19, 24)), null, new Rect(0, 0, w, h), 10, 10);
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
 
         double vw = Math.Max(1, VirtualWidth);
         double vh = Math.Max(1, VirtualHeight);
 
-        double pad = 20;
+        double pad = 12;
         double scale = Math.Min((w - pad * 2) / vw, (h - pad * 2 - 14) / vh);
         double ox = (w - vw * scale) / 2.0;
         double oy = (h - vh * scale - 12) / 2.0;
