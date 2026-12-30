@@ -34,6 +34,7 @@ namespace OpenTabletDriver
 
         private bool _connected = true;
         private readonly Lock _sync = new();
+        private IOutputMode? _outputMode;
 
         public event EventHandler<EventArgs>? Disconnected;
 
@@ -43,15 +44,38 @@ namespace OpenTabletDriver
         /// <summary>
         /// The active output mode at the end of the data pipeline for all data to be processed.
         /// </summary>
-        public IOutputMode? OutputMode { set; get; }
+        public IOutputMode? OutputMode
+        {
+            get
+            {
+                lock (_sync)
+                    return _outputMode;
+            }
+            set
+            {
+                lock (_sync)
+                    _outputMode = value;
+            }
+        }
 
         public TabletReference TabletReference { get; }
+
+        public void DisposeOutputMode()
+        {
+            IOutputMode? old;
+            lock (_sync)
+            {
+                old = _outputMode;
+                _outputMode = null;
+            }
+            old?.Dispose();
+        }
 
         private void HandleReport(object? sender, IDeviceReport report)
         {
             lock (_sync)
             {
-                OutputMode?.Read(report);
+                _outputMode?.Read(report);
             }
         }
 

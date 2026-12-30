@@ -17,6 +17,8 @@ namespace OpenTabletDriver.SystemDrivers.InfoProviders
         protected abstract string[] Heuristics { get; }
 
         private static string? pnpUtil;
+        private static long lastPnpUtilRefreshTick;
+        private const long PnpUtilCacheMs = 60_000;
         private static string? linuxModules;
 
         public DriverInfo? GetDriverInfo(Lazy<Process[]> systemProcesses)
@@ -81,19 +83,41 @@ namespace OpenTabletDriver.SystemDrivers.InfoProviders
             {
                 case PluginPlatform.Windows:
                 {
-                    var pnputilProc = new Process
-                    {
-                        StartInfo = new ProcessStartInfo
-                        {
-                            FileName = "pnputil.exe",
-                            Arguments = "-e",
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true
-                        }
-                    };
+                    long now = Environment.TickCount64;
+                    if (pnpUtil != null && now - lastPnpUtilRefreshTick < PnpUtilCacheMs)
+                        return;
 
-                    pnputilProc.Start();
-                    pnpUtil = pnputilProc.StandardOutput.ReadToEnd();
+                    try
+                    {
+                        using var pnputilProc = new Process
+                        {
+                            StartInfo = new ProcessStartInfo
+                            {
+                                FileName = "pnputil.exe",
+                                Arguments = "-e",
+                                UseShellExecute = false,
+                                RedirectStandardOutput = true,
+                                CreateNoWindow = true
+                            }
+                        };
+
+                        pnputilProc.Start();
+                        var readTask = pnputilProc.StandardOutput.ReadToEndAsync();
+                        if (readTask.Wait(3000))
+                        {
+                            pnpUtil = readTask.Result;
+                            lastPnpUtilRefreshTick = now;
+                        }
+                        else
+                        {
+                            try { pnputilProc.Kill(); } catch { }
+                            pnpUtil ??= string.Empty;
+                        }
+                    }
+                    catch
+                    {
+                        pnpUtil ??= string.Empty;
+                    }
                     break;
                 }
                 case PluginPlatform.Linux:

@@ -70,7 +70,7 @@ namespace OpenTabletDriver
 
                         tree.Disconnected += (sender, e) =>
                         {
-                            tree.OutputMode?.Dispose();
+                            tree.DisposeOutputMode();
 
                             // save the immutable array for later use
                             Unsafe.SkipInit(out ImmutableArray<InputDeviceTree> updatedTrees);

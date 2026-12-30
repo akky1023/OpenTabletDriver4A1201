@@ -14,6 +14,7 @@ public sealed class DaemonClient : IDisposable
 {
     private DriverDaemon? _daemon;
     private Instance? _daemonInstanceLock;
+    private readonly SemaphoreSlim _opLock = new(1, 1);
     private long _lastReportDispatchTick;
     private int _reportDispatchPending;
     private DebugReportData? _latestReport;
@@ -25,6 +26,81 @@ public sealed class DaemonClient : IDisposable
     public void UpdateBindingsLive(OpenTabletDriver.Desktop.Profiles.Profile profile)
     {
         _daemon?.UpdateBindingsLive(profile);
+    }
+
+    public async Task ApplyAndSaveSettingsAsync(Settings settings, bool restoreTabletDebug)
+    {
+        var daemon = _daemon ?? throw new InvalidOperationException("Daemon is not started.");
+        await _opLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.Run(async () =>
+            {
+                await daemon.SetTabletDebug(false).ConfigureAwait(false);
+                await daemon.SetSettings(settings).ConfigureAwait(false);
+                await daemon.SaveSettings(settings).ConfigureAwait(false);
+                await daemon.SetTabletDebug(restoreTabletDebug).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    public async Task SetSettingsAsync(Settings settings)
+    {
+        var daemon = _daemon ?? throw new InvalidOperationException("Daemon is not started.");
+        await _opLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => daemon.SetSettings(settings)).ConfigureAwait(false);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    public async Task<List<TabletReference>> DetectTabletsAsync()
+    {
+        var daemon = _daemon ?? throw new InvalidOperationException("Daemon is not started.");
+        await _opLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(async () => (await daemon.DetectTablets().ConfigureAwait(false)).ToList()).ConfigureAwait(false);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    public async Task ResetSettingsAsync()
+    {
+        var daemon = _daemon ?? throw new InvalidOperationException("Daemon is not started.");
+        await _opLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => daemon.ResetSettings()).ConfigureAwait(false);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    public async Task SetTabletDebugAsync(bool enabled)
+    {
+        var daemon = _daemon;
+        if (daemon == null) return;
+        await Task.Run(() => daemon.SetTabletDebug(enabled)).ConfigureAwait(false);
+    }
+
+    public async Task<List<LogMessage>> GetCurrentLogAsync()
+    {
+        var daemon = _daemon ?? throw new InvalidOperationException("Daemon is not started.");
+        return await Task.Run(async () => (await daemon.GetCurrentLog().ConfigureAwait(false)).ToList()).ConfigureAwait(false);
     }
 
     public event EventHandler? Connected;
@@ -112,7 +188,7 @@ public sealed class DaemonClient : IDisposable
             try
             {
                 foreach (var dev in daemon.Driver.InputDevices)
-                    dev.OutputMode?.Dispose();
+                    dev.DisposeOutputMode();
                 daemon.Driver.Dispose();
             }
             catch
@@ -123,5 +199,6 @@ public sealed class DaemonClient : IDisposable
 
         _daemonInstanceLock?.Dispose();
         _daemonInstanceLock = null;
+        _opLock.Dispose();
     }
 }

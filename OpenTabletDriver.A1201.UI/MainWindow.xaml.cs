@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private bool _isVerticalAreaLayout;
     private bool _servicesStarted;
     private bool _isExiting;
+    private bool _isSaving;
 
     // Unified selection index matching TabletKeysCanvas:
     // 0..7 = physical K1..K8, 8..23 = touch bar T1..T16, 24 = Pen P1 (closer to tip), 25 = Pen P2 (farther from tip)
@@ -177,7 +178,7 @@ public partial class MainWindow : Window
         try
         {
             if (_daemon.IsConnected)
-                await _daemon.Instance.SetTabletDebug(enabled);
+                await _daemon.SetTabletDebugAsync(enabled);
         }
         catch { }
     }
@@ -221,12 +222,12 @@ public partial class MainWindow : Window
         if (!_daemon.IsConnected) return;
         try
         {
-            var logs = await _daemon.Instance.GetCurrentLog();
+            var logs = await _daemon.GetCurrentLogAsync();
             foreach (var l in logs) AppendLog(l);
 
             var tablets = (await _daemon.Instance.GetTablets()).ToList();
             if (tablets.Count == 0)
-                tablets = (await _daemon.Instance.DetectTablets()).ToList();
+                tablets = await _daemon.DetectTabletsAsync();
 
             await LoadSettingsAndTabletAsync(tablets);
             await SetTabletDebugSafeAsync(NeedsTabletDebug);
@@ -1573,18 +1574,19 @@ public partial class MainWindow : Window
 
     private async Task ApplyAndSaveAsync()
     {
-        if (!_daemon.IsConnected || _settings == null) return;
+        if (!_daemon.IsConnected || _settings == null || _isSaving) return;
+        _isSaving = true;
         BtnApplySave.IsEnabled = false;
         try
         {
             if (_profile != null)
                 _layerManager.SyncActiveLayerFromProfile(_profile);
-            _layerManager.Save();
 
-            await _daemon.Instance.SetTabletDebug(false);
-            await _daemon.Instance.SetSettings(_settings);
-            await _daemon.Instance.SaveSettings(_settings);
-            await _daemon.Instance.SetTabletDebug(NeedsTabletDebug);
+            var settings = _settings;
+            bool restoreDebug = NeedsTabletDebug;
+
+            await Task.Run(() => _layerManager.Save());
+            await _daemon.ApplyAndSaveSettingsAsync(settings, restoreDebug);
             SetUnsaved(false);
         }
         catch (Exception ex)
@@ -1593,6 +1595,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _isSaving = false;
             BtnApplySave.IsEnabled = true;
         }
     }
@@ -1605,11 +1608,11 @@ public partial class MainWindow : Window
         BtnRedetect.IsEnabled = false;
         try
         {
-            await _daemon.Instance.SetTabletDebug(false);
-            var tablets = (await _daemon.Instance.DetectTablets()).ToList();
+            await _daemon.SetTabletDebugAsync(false);
+            var tablets = await _daemon.DetectTabletsAsync();
             await LoadSettingsAndTabletAsync(tablets);
             if (_settings != null)
-                await _daemon.Instance.SetSettings(_settings);
+                await _daemon.SetSettingsAsync(_settings);
             await SetTabletDebugSafeAsync(NeedsTabletDebug);
         }
         catch (Exception ex)
@@ -1628,7 +1631,7 @@ public partial class MainWindow : Window
         if (MessageBox.Show("すべての設定を初期値に戻しますか？", "確認", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        await _daemon.Instance.ResetSettings();
+        await _daemon.ResetSettingsAsync();
         var tablets = (await _daemon.Instance.GetTablets()).ToList();
         _settings = await _daemon.Instance.GetSettings();
         _profile = _settings.Profiles.FirstOrDefault(p => p.Tablet == tablets.FirstOrDefault()?.Properties.Name) ?? _settings.Profiles.FirstOrDefault();

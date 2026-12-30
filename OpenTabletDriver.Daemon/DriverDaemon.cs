@@ -177,7 +177,7 @@ namespace OpenTabletDriver.Daemon
             try
             {
                 foreach (var dev in Driver.InputDevices)
-                    dev.OutputMode?.Dispose();
+                    dev.DisposeOutputMode();
 
                 Settings = settings ??= Settings.GetDefaults();
 
@@ -189,12 +189,12 @@ namespace OpenTabletDriver.Daemon
 
                     profile.BindingSettings.MatchSpecifications(dev.Properties.Specifications);
 
-                    dev.OutputMode = profile.OutputMode.Construct<IOutputMode>(tabletReference);
+                    var outputMode = profile.OutputMode.Construct<IOutputMode>(tabletReference);
 
-                    if (dev.OutputMode != null)
+                    if (outputMode != null)
                         Log.Write(group, $"Output mode: {profile.OutputMode.Name}");
 
-                    if (dev.OutputMode is AbsoluteOutputMode absoluteMode)
+                    if (outputMode is AbsoluteOutputMode absoluteMode)
                     {
                         if (profile.AbsoluteModeSettings == null)
                             throw new InvalidOperationException($"{nameof(AbsoluteModeSettings)} not found");
@@ -208,7 +208,7 @@ namespace OpenTabletDriver.Daemon
                             LogRotationState(group, profile);
                     }
 
-                    if (dev.OutputMode is RelativeOutputMode relativeMode)
+                    if (outputMode is RelativeOutputMode relativeMode)
                     {
                         if (profile.RelativeModeSettings == null)
                             throw new InvalidOperationException($"{nameof(RelativeModeSettings)} not found");
@@ -222,7 +222,7 @@ namespace OpenTabletDriver.Daemon
                             LogRotationState(group, profile);
                     }
 
-                    if (dev.OutputMode is { } outputMode)
+                    if (outputMode != null)
                     {
                         outputMode.Tablet = tabletReference;
                         var bindingHandler = CreateBindingHandler(dev, outputMode, profile.BindingSettings);
@@ -232,6 +232,8 @@ namespace OpenTabletDriver.Daemon
                         outputMode.DisableTilt = profile.BindingSettings.DisableTilt;
                         outputMode.DisableRotation = profile.BindingSettings.DisableRotation;
                     }
+
+                    dev.OutputMode = outputMode;
                 }
 
                 if (Driver.InputDevices.Length > 0)
