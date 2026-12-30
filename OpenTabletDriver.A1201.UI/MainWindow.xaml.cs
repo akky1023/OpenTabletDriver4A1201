@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private readonly LayerToastWindow _layerToast = new();
     private readonly ShortcutHelpOverlayWindow _helpOverlay = new();
     private readonly KeyboardCaptureHook _keyCaptureHook = new();
+    private readonly Queue<string> _logBuffer = new();
+    private DiagnosticsWindow? _diagnosticsWindow;
     private TrayIconService? _tray;
     private Settings? _settings;
     private Profile? _profile;
@@ -130,10 +132,12 @@ public partial class MainWindow : Window
         _ = SetTabletDebugSafeAsync(true);
     }
 
+    private bool NeedsTabletDebug => IsVisible || (_diagnosticsWindow?.IsVisible == true);
+
     private void HideToTray()
     {
         Hide();
-        _ = SetTabletDebugSafeAsync(false);
+        _ = SetTabletDebugSafeAsync(NeedsTabletDebug);
     }
 
     public void ExitApplication()
@@ -194,6 +198,8 @@ public partial class MainWindow : Window
         ShortcutHelpBinding.ToggleRequested -= OnShortcutHelpToggleRequested;
 
         _keyCaptureHook.Dispose();
+        _diagnosticsWindow?.Close();
+        _diagnosticsWindow = null;
         _layerToast.Close();
         _helpOverlay.Close();
 
@@ -223,7 +229,7 @@ public partial class MainWindow : Window
                 tablets = (await _daemon.Instance.DetectTablets()).ToList();
 
             await LoadSettingsAndTabletAsync(tablets);
-            await SetTabletDebugSafeAsync(IsVisible);
+            await SetTabletDebugSafeAsync(NeedsTabletDebug);
         }
         catch (Exception ex)
         {
@@ -796,11 +802,12 @@ public partial class MainWindow : Window
         var report = data.ToObject();
         if (report == null) return;
 
-        if (PageDiag.Visibility == Visibility.Visible)
+        if (_diagnosticsWindow is { IsVisible: true })
         {
-            TxtDiagReportType.Text = $"Type: {report.GetType().Name}";
-            if (report is IDeviceReport devReport)
-                TxtDiagRawHex.Text = $"Raw:  {BitConverter.ToString(devReport.Raw).Replace("-", " ")}";
+            string? rawHex = report is IDeviceReport devReport
+                ? BitConverter.ToString(devReport.Raw).Replace("-", " ")
+                : null;
+            _diagnosticsWindow.UpdateReport(report.GetType().Name, rawHex);
         }
 
         if (report is IAuxReport auxReport)
@@ -819,8 +826,8 @@ public partial class MainWindow : Window
             }
 
             TxtLastTriggeredKey.Text = activeNames.Count > 0 ? $"● {string.Join(", ", activeNames)}" : "";
-            if (PageDiag.Visibility == Visibility.Visible)
-                TxtDiagAuxState.Text = activeNames.Count > 0 ? $"Buttons: {string.Join(", ", activeNames)}" : "Buttons: (なし)";
+            if (_diagnosticsWindow is { IsVisible: true })
+                _diagnosticsWindow.UpdateAuxState(activeNames.Count > 0 ? $"Buttons: {string.Join(", ", activeNames)}" : "Buttons: (なし)");
         }
 
         if (report is ITabletReport tabReport)
@@ -955,6 +962,7 @@ public partial class MainWindow : Window
     private void ApplyThemeUi(bool light, bool save)
     {
         UiSettings.ApplyTheme(light, this);
+        UiSettings.ApplyTitleBarTheme(light, _diagnosticsWindow);
         SidebarBackdrop.Background = new SolidColorBrush(light ? Color.FromArgb(0x30, 0x0F, 0x17, 0x2A) : Color.FromArgb(0x68, 0x00, 0x00, 0x00));
         BtnThemeDark.Style = (Style)FindResource(light ? "SecondaryButton" : "PrimaryButton");
         BtnThemeLight.Style = (Style)FindResource(light ? "PrimaryButton" : "SecondaryButton");
@@ -981,6 +989,7 @@ public partial class MainWindow : Window
         UiSettings.Current.UiScale = scale;
         RootScale.ScaleX = scale;
         RootScale.ScaleY = scale;
+        _diagnosticsWindow?.ApplyScale(scale);
 
         bool s100 = Math.Abs(scale - 1.0) < 0.01;
         bool s115 = Math.Abs(scale - 1.15) < 0.01;
@@ -1045,6 +1054,28 @@ public partial class MainWindow : Window
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenTabletDriver");
         Directory.CreateDirectory(dir);
         Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+    }
+
+    private void BtnOpenDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        if (_diagnosticsWindow != null)
+        {
+            if (_diagnosticsWindow.WindowState == WindowState.Minimized)
+                _diagnosticsWindow.WindowState = WindowState.Normal;
+            _diagnosticsWindow.Activate();
+            return;
+        }
+
+        _diagnosticsWindow = new DiagnosticsWindow();
+        _diagnosticsWindow.LoadLogs(_logBuffer);
+        _diagnosticsWindow.LogsCleared += () => _logBuffer.Clear();
+        _diagnosticsWindow.Closed += (_, _) =>
+        {
+            _diagnosticsWindow = null;
+            _ = SetTabletDebugSafeAsync(NeedsTabletDebug);
+        };
+        _diagnosticsWindow.Show();
+        _ = SetTabletDebugSafeAsync(true);
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateResponsiveAreaLayout();
@@ -1498,7 +1529,7 @@ public partial class MainWindow : Window
             await _daemon.Instance.SetTabletDebug(false);
             await _daemon.Instance.SetSettings(_settings);
             await _daemon.Instance.SaveSettings(_settings);
-            await _daemon.Instance.SetTabletDebug(IsVisible);
+            await _daemon.Instance.SetTabletDebug(NeedsTabletDebug);
             SetUnsaved(false);
         }
         catch (Exception ex)
@@ -1524,7 +1555,7 @@ public partial class MainWindow : Window
             await LoadSettingsAndTabletAsync(tablets);
             if (_settings != null)
                 await _daemon.Instance.SetSettings(_settings);
-            await SetTabletDebugSafeAsync(IsVisible);
+            await SetTabletDebugSafeAsync(NeedsTabletDebug);
         }
         catch (Exception ex)
         {
@@ -1570,10 +1601,10 @@ public partial class MainWindow : Window
 
     private void AppendLog(LogMessage msg)
     {
-        if (TxtLogs.LineCount > 400)
-            TxtLogs.Clear();
-        TxtLogs.AppendText($"[{msg.Time:HH:mm:ss}][{msg.Group}] {msg.Message}{Environment.NewLine}");
-        if (PageDiag.Visibility == Visibility.Visible)
-            TxtLogs.ScrollToEnd();
+        string line = $"[{msg.Time:HH:mm:ss}][{msg.Group}] {msg.Message}";
+        while (_logBuffer.Count >= 400)
+            _logBuffer.Dequeue();
+        _logBuffer.Enqueue(line);
+        _diagnosticsWindow?.AppendLogLine(line);
     }
 }

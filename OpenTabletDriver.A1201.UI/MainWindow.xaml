@@ -387,7 +387,7 @@
                 </Grid>
             </Grid>
 
-            <!-- ========== PAGE 4: APP SETTINGS & DIAGNOSTICS ========== -->
+            <!-- ========== PAGE 4: APP SETTINGS ========== -->
             <ScrollViewer x:Name="PageDiag" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock Text="設定" FontSize="18" FontWeight="Bold" Margin="0,0,0,10" />
@@ -445,27 +445,10 @@
                         <CheckBox x:Name="ChkAutoStart" Content="Windows 起動時にタスクトレイで自動起動する" Margin="0,0,0,12" Checked="ChkAutoStart_Changed" Unchecked="ChkAutoStart_Changed" />
 
                         <WrapPanel>
-                            <Button Content="設定フォルダを開く" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,8,0" Click="BtnOpenConfigFolder_Click" />
-                            <Button Content="全設定リセット" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Click="BtnResetSettings_Click" />
+                            <Button Content="設定フォルダを開く" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,8,6" Click="BtnOpenConfigFolder_Click" />
+                            <Button Content="ライブ診断・ログ" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,8,6" Click="BtnOpenDiagnostics_Click" />
+                            <Button Content="全設定リセット" Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12" Margin="0,0,0,6" Click="BtnResetSettings_Click" />
                         </WrapPanel>
-                    </StackPanel>
-
-                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14" />
-
-                    <!-- Section 3: Live Diagnostics & Daemon Log -->
-                    <StackPanel>
-                        <TextBlock Text="ライブ診断・ログ" Style="{StaticResource SectionTitle}" />
-
-                        <Border BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock x:Name="TxtDiagReportType" Text="待機中..." FontSize="12" Foreground="{DynamicResource AccentBrush}" />
-                                <TextBlock x:Name="TxtDiagRawHex" Text="Raw: --" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" />
-                                <TextBlock x:Name="TxtDiagAuxState" Text="Buttons: --" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </Border>
-
-                        <TextBox x:Name="TxtLogs" IsReadOnly="True" Height="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                 FontSize="11.5" AcceptsReturn="True" VerticalContentAlignment="Top" />
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
@@ -529,7 +512,7 @@
                             <TextBlock Text="筆圧" Margin="13,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavDiag" Style="{StaticResource NavButton}" ToolTip="設定・診断" Checked="Nav_Checked">
+                    <RadioButton x:Name="NavDiag" Style="{StaticResource NavButton}" ToolTip="設定" Checked="Nav_Checked">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgSettings}" Width="16" Height="16" />
                             <TextBlock Text="設定" Margin="13,0,0,0" VerticalAlignment="Center" />
