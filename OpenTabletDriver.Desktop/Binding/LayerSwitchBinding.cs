@@ -12,6 +12,12 @@ namespace OpenTabletDriver.Desktop.Binding
 
         public static event Action<string>? LayerSwitchRequested;
 
+        public static void RequestSwitch(string layerId)
+        {
+            if (!string.IsNullOrWhiteSpace(layerId))
+                LayerSwitchRequested?.Invoke(layerId);
+        }
+
         [Property("LayerId")]
         public string? LayerId { set; get; }
 

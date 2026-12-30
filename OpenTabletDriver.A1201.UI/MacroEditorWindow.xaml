@@ -1,0 +1,180 @@
+<Window x:Class="OpenTabletDriver.A1201.UI.MacroEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="マクロ編集 - Artisul A1201"
+        Icon="Assets/a1201.ico"
+        Width="660" Height="610"
+        MinWidth="540" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgBaseBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFont}"
+        Closed="Window_Closed">
+
+    <Grid Margin="18,14,18,16">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1.0" ScaleY="1.0" />
+        </Grid.LayoutTransform>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Name & Mode -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                <TextBlock Text="マクロ名" Style="{StaticResource SubLabel}" Margin="0,0,0,4" />
+                <TextBox x:Name="TxtMacroName" FontSize="13" Padding="8,6"
+                         ToolTip="ボタン上に表示される名前（省略可）" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                <TextBlock Text="実行モード" Style="{StaticResource SubLabel}" Margin="0,0,0,4" />
+                <Border Background="{DynamicResource BgCardBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="9" Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnModeOneShot" Content="ワンショット"
+                                Style="{StaticResource PrimaryButton}" Padding="12,5" FontSize="12"
+                                Margin="0,0,3,0"
+                                ToolTip="ボタンを押したときにステップを1回順番に実行します"
+                                Click="BtnModeOneShot_Click" />
+                        <Button x:Name="BtnModePressRelease" Content="押下 / 解放"
+                                Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12"
+                                BorderThickness="0"
+                                ToolTip="ボタンを押したときと離したときで別々のステップを実行します"
+                                Click="BtnModePressRelease_Click" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- Row 1: Press / Release Sequence Switcher (visible in PressRelease mode) -->
+        <Border x:Name="PressReleaseTabBar" Grid.Row="1" Visibility="Collapsed"
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
+                Padding="0,0,0,10" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnTabPress" Content="押したとき (Press)"
+                        Style="{StaticResource PrimaryButton}" Padding="13,5" FontSize="12"
+                        Margin="0,0,6,0" Click="BtnTabPress_Click" />
+                <Button x:Name="BtnTabRelease" Content="離したとき (Release)"
+                        Style="{StaticResource SecondaryButton}" Padding="13,5" FontSize="12"
+                        Click="BtnTabRelease_Click" />
+            </StackPanel>
+        </Border>
+
+        <!-- Row 2: Steps Header & Recording Controls -->
+        <DockPanel Grid.Row="2" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtStepsHeader" Text="ステップ一覧" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                <TextBlock x:Name="TxtStepCount" Text=" (0件)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <CheckBox x:Name="ChkRecordDelays" Content="間隔を記録" IsChecked="True"
+                          FontSize="11.5" Margin="0,0,10,0" VerticalAlignment="Center"
+                          ToolTip="連続記録時にキー操作間の待機時間(ms)を自動挿入します" />
+                <Button x:Name="BtnRecordMacro" Style="{StaticResource SecondaryButton}"
+                        Padding="10,5" FontSize="12" Margin="0,0,6,0"
+                        ToolTip="キーボード入力を連続記録します"
+                        Click="BtnRecordMacro_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="IconMacroRecDot" Width="8" Height="8" Fill="#EF4444" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <Rectangle x:Name="IconMacroRecStop" Width="8" Height="8" RadiusX="1.5" RadiusY="1.5" Fill="#EF4444" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <TextBlock x:Name="TxtRecordMacro" Text="連続記録" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Content="クリア" Style="{StaticResource SecondaryButton}"
+                        Padding="10,5" FontSize="12"
+                        ToolTip="表示中のステップをすべて削除"
+                        Click="BtnClearSteps_Click" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Row 3: Step List -->
+        <Border Grid.Row="3" Background="{DynamicResource BgCardBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="8">
+            <Grid>
+                <ScrollViewer x:Name="StepsScrollViewer" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="StepsPanel" />
+                </ScrollViewer>
+
+                <TextBlock x:Name="TxtEmptyHint"
+                           Text="ステップがありません。&#x0a;下のボタンから操作を追加するか、「連続記録」でキーボード入力を記録してください。"
+                           TextAlignment="Center"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="12.5"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False" />
+            </Grid>
+        </Border>
+
+        <!-- Row 4: Add Step Action Bar -->
+        <Border Grid.Row="4" Margin="0,10,0,12"
+                Background="{DynamicResource BgCardBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="10,8">
+            <WrapPanel VerticalAlignment="Center">
+                <Button x:Name="BtnAddKey" Content="+ キー入力" Style="{StaticResource SecondaryButton}"
+                        Padding="10,5" FontSize="12" Margin="0,0,6,4"
+                        ToolTip="押したキー（同時押し対応）を1ステップとして追加"
+                        Click="BtnAddKey_Click" />
+
+                <Button x:Name="BtnAddMouse" Content="+ マウス ▾" Style="{StaticResource SecondaryButton}"
+                        Padding="10,5" FontSize="12" Margin="0,0,6,4"
+                        ToolTip="マウスクリック・押下・解放を追加"
+                        Click="BtnAddMouse_Click" />
+
+                <Button x:Name="BtnAddScroll" Content="+ スクロール ▾" Style="{StaticResource SecondaryButton}"
+                        Padding="10,5" FontSize="12" Margin="0,0,6,4"
+                        ToolTip="マウスホイールスクロールを追加"
+                        Click="BtnAddScroll_Click" />
+
+                <Button x:Name="BtnAddLayer" Content="+ レイヤー ▾" Style="{StaticResource SecondaryButton}"
+                        Padding="10,5" FontSize="12" Margin="0,0,10,4"
+                        ToolTip="指定レイヤーへの切替を追加"
+                        Click="BtnAddLayer_Click" />
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                    <TextBox x:Name="TxtDelayMs" Text="50" Width="54" Padding="6,4" FontSize="12"
+                             HorizontalContentAlignment="Right"
+                             ToolTip="追加する待機時間 (ミリ秒)" />
+                    <TextBlock Text="ms" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="4,0,6,0" />
+                    <Button Content="+ 待機" Style="{StaticResource SecondaryButton}"
+                            Padding="10,5" FontSize="12"
+                            ToolTip="指定ミリ秒の待機ステップを追加"
+                            Click="BtnAddDelay_Click" />
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+
+        <!-- Row 5: Footer -->
+        <DockPanel Grid.Row="5">
+            <TextBlock x:Name="TxtStatus" Text="" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="キャンセル" Style="{StaticResource SecondaryButton}"
+                        Padding="16,8" FontSize="12.5" Margin="0,0,8,0"
+                        IsCancel="True" Click="BtnCancel_Click" />
+                <Button Content="保存して適用" Style="{StaticResource PrimaryButton}"
+                        Padding="18,8" FontSize="12.5"
+                        Click="BtnSave_Click" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

@@ -245,6 +245,18 @@
                                     ToolTip="クリックで 長押し ⇔ 切り替え を変更"
                                     Click="BtnHelpModeToggleSingle_Click" />
 
+                            <!-- Edit Macro Button (visible when selected button has a MacroBinding) -->
+                            <Button x:Name="BtnEditMacro"
+                                    Content="編集"
+                                    Visibility="Collapsed"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Padding="7,2"
+                                    FontSize="10.5"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    ToolTip="マクロのステップを編集"
+                                    Click="BtnEditMacro_Click" />
+
                             <!-- 3 Frameless Square HUD Action Buttons: Record (●), Clear (Trash), Preset Kebab (⋮) -->
                             <Button x:Name="BtnCaptureKey" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
                                     Background="Transparent" BorderThickness="0"

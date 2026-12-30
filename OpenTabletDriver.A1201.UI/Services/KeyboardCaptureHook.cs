@@ -47,12 +47,15 @@ public sealed class KeyboardCaptureHook : IDisposable
     private IntPtr _hookId = IntPtr.Zero;
     private readonly HashSet<uint> _heldVks = [];
     private readonly List<string> _recordedKeys = [];
+    private bool _continuousMode;
 
     public bool IsActive => _hookId != IntPtr.Zero;
+    public bool IsContinuous => _hookId != IntPtr.Zero && _continuousMode;
     public bool HasRecordedKeys => _recordedKeys.Count > 0;
 
     public event Action<IReadOnlyList<string>>? CaptureUpdated;
     public event Action<IReadOnlyList<string>>? CaptureCompleted;
+    public event Action<string, bool, uint>? RawKeyRecorded;
 
     public KeyboardCaptureHook()
     {
@@ -61,7 +64,18 @@ public sealed class KeyboardCaptureHook : IDisposable
 
     public void Start()
     {
+        StartInternal(continuous: false);
+    }
+
+    public void StartContinuous()
+    {
+        StartInternal(continuous: true);
+    }
+
+    private void StartInternal(bool continuous)
+    {
         Stop();
+        _continuousMode = continuous;
         _heldVks.Clear();
         _recordedKeys.Clear();
 
@@ -78,6 +92,7 @@ public sealed class KeyboardCaptureHook : IDisposable
             UnhookWindowsHookEx(_hookId);
             _hookId = IntPtr.Zero;
         }
+        _continuousMode = false;
         _heldVks.Clear();
         _recordedKeys.Clear();
     }
@@ -92,6 +107,28 @@ public sealed class KeyboardCaptureHook : IDisposable
             // Let synthetic / injected keys pass through untouched
             if ((info.flags & LLKHF_INJECTED) != 0)
                 return CallNextHookEx(_hookId, nCode, wParam, lParam);
+
+            if (_continuousMode)
+            {
+                var wpfKey = KeyInterop.KeyFromVirtualKey((int)info.vkCode);
+                var etoKey = BindingHelper.WpfKeyToEtoKey(wpfKey);
+
+                if (msg is WM_KEYDOWN or WM_SYSKEYDOWN)
+                {
+                    if (_heldVks.Add(info.vkCode) && etoKey != null)
+                        RawKeyRecorded?.Invoke(etoKey, true, info.time);
+                    return (IntPtr)1;
+                }
+
+                if (msg is WM_KEYUP or WM_SYSKEYUP)
+                {
+                    if (_heldVks.Remove(info.vkCode) && etoKey != null)
+                        RawKeyRecorded?.Invoke(etoKey, false, info.time);
+                    return (IntPtr)1;
+                }
+
+                return CallNextHookEx(_hookId, nCode, wParam, lParam);
+            }
 
             if (msg is WM_KEYDOWN or WM_SYSKEYDOWN)
             {

@@ -11,6 +11,25 @@ namespace OpenTabletDriver.A1201.UI.Services;
 public record BindingPreset(string Label, string Category, Func<PluginSettingStore?> CreateStore);
 public record BindingPresetFolder(string Name, List<BindingPreset> Items);
 
+public sealed class MacroDefinition
+{
+    public string Name { get; set; } = "";
+    public string Mode { get; set; } = MacroBinding.ModeOneShot;
+    public List<MacroStep> PressSteps { get; set; } = [];
+    public List<MacroStep> ReleaseSteps { get; set; } = [];
+
+    public bool IsPressRelease =>
+        string.Equals(Mode, MacroBinding.ModePressRelease, StringComparison.OrdinalIgnoreCase);
+
+    public MacroDefinition Clone() => new()
+    {
+        Name = Name,
+        Mode = Mode,
+        PressSteps = PressSteps.Select(s => s.Clone()).ToList(),
+        ReleaseSteps = ReleaseSteps.Select(s => s.Clone()).ToList()
+    };
+}
+
 public static class BindingHelper
 {
     public static Func<string?, string?, string>? LayerNameResolver { get; set; }
@@ -19,6 +38,18 @@ public static class BindingHelper
     {
         if (store == null || string.IsNullOrWhiteSpace(store.Path))
             return "未割り当て";
+
+        if (store.Path == typeof(MacroBinding).FullName)
+        {
+            var name = store[nameof(MacroBinding.Name)]?.GetValue<string>();
+            if (!string.IsNullOrWhiteSpace(name))
+                return $"⚡ {name.Trim()}";
+
+            var pressSteps = MacroBinding.DeserializeSteps(store[nameof(MacroBinding.PressStepsJson)]?.GetValue<string>());
+            var releaseSteps = MacroBinding.DeserializeSteps(store[nameof(MacroBinding.ReleaseStepsJson)]?.GetValue<string>());
+            int total = pressSteps.Count + releaseSteps.Count;
+            return total > 0 ? $"⚡ マクロ ({total})" : "⚡ マクロ";
+        }
 
         if (store.Path == typeof(LayerSwitchBinding).FullName)
         {
@@ -198,6 +229,122 @@ public static class BindingHelper
 
     public static bool IsLayerSwitch(PluginSettingStore? store) =>
         store?.Path == typeof(LayerSwitchBinding).FullName;
+
+    public static bool IsMacro(PluginSettingStore? store) =>
+        store?.Path == typeof(MacroBinding).FullName;
+
+    public static PluginSettingStore CreateMacro(MacroDefinition def)
+    {
+        var store = new PluginSettingStore(typeof(MacroBinding));
+        SetStoreProperty(store, nameof(MacroBinding.Name), def.Name?.Trim() ?? "");
+        SetStoreProperty(store, nameof(MacroBinding.Mode),
+            def.IsPressRelease ? MacroBinding.ModePressRelease : MacroBinding.ModeOneShot);
+        SetStoreProperty(store, nameof(MacroBinding.PressStepsJson), MacroBinding.SerializeSteps(def.PressSteps));
+        SetStoreProperty(store, nameof(MacroBinding.ReleaseStepsJson), MacroBinding.SerializeSteps(def.ReleaseSteps));
+        return store;
+    }
+
+    public static bool TryGetMacro(PluginSettingStore? store, out MacroDefinition def)
+    {
+        if (store == null || store.Path != typeof(MacroBinding).FullName)
+        {
+            def = new MacroDefinition();
+            return false;
+        }
+
+        var name = store[nameof(MacroBinding.Name)]?.GetValue<string>() ?? "";
+        var mode = store[nameof(MacroBinding.Mode)]?.GetValue<string>() ?? MacroBinding.ModeOneShot;
+        var pressJson = store[nameof(MacroBinding.PressStepsJson)]?.GetValue<string>();
+        var releaseJson = store[nameof(MacroBinding.ReleaseStepsJson)]?.GetValue<string>();
+
+        def = new MacroDefinition
+        {
+            Name = name,
+            Mode = string.Equals(mode, MacroBinding.ModePressRelease, StringComparison.OrdinalIgnoreCase)
+                ? MacroBinding.ModePressRelease
+                : MacroBinding.ModeOneShot,
+            PressSteps = MacroBinding.DeserializeSteps(pressJson),
+            ReleaseSteps = MacroBinding.DeserializeSteps(releaseJson)
+        };
+        return true;
+    }
+
+    public static string FormatMouseButtonName(string? btn) => btn switch
+    {
+        "Left" => "左クリック",
+        "Right" => "右クリック",
+        "Middle" => "中クリック",
+        "Backward" => "戻る (マウス)",
+        "Forward" => "進む (マウス)",
+        _ => $"マウス: {btn}"
+    };
+
+    public static string FormatScrollDirectionName(string? dir) => dir switch
+    {
+        "Up" => "スクロール上",
+        "Down" => "スクロール下",
+        "Left" => "スクロール左",
+        "Right" => "スクロール右",
+        _ => $"スクロール: {dir}"
+    };
+
+    public static string FormatMacroStepBadge(MacroStepKind kind) => kind switch
+    {
+        MacroStepKind.KeyTap => "キー",
+        MacroStepKind.KeyDown => "キー押下",
+        MacroStepKind.KeyUp => "キー解放",
+        MacroStepKind.MouseClick => "マウス",
+        MacroStepKind.MouseDown => "マウス押下",
+        MacroStepKind.MouseUp => "マウス解放",
+        MacroStepKind.MouseScroll => "スクロール",
+        MacroStepKind.Delay => "待機",
+        MacroStepKind.LayerSwitch => "レイヤー",
+        _ => "操作"
+    };
+
+    public static string FormatMacroStep(MacroStep step) => step.Kind switch
+    {
+        MacroStepKind.KeyTap => string.IsNullOrWhiteSpace(step.Keys)
+            ? "(未設定)"
+            : $"{FormatMultiKey(step.Keys)} (タップ)",
+        MacroStepKind.KeyDown => string.IsNullOrWhiteSpace(step.Keys)
+            ? "(未設定)"
+            : $"{FormatMultiKey(step.Keys)} を押す",
+        MacroStepKind.KeyUp => string.IsNullOrWhiteSpace(step.Keys)
+            ? "(未設定)"
+            : $"{FormatMultiKey(step.Keys)} を離す",
+        MacroStepKind.MouseClick => $"{FormatMouseButtonName(step.MouseButton)}",
+        MacroStepKind.MouseDown => $"{FormatMouseButtonName(step.MouseButton)} を押す",
+        MacroStepKind.MouseUp => $"{FormatMouseButtonName(step.MouseButton)} を離す",
+        MacroStepKind.MouseScroll => step.ScrollAmount is int amt && amt != 120
+            ? $"{FormatScrollDirectionName(step.ScrollDirection)} ({amt})"
+            : FormatScrollDirectionName(step.ScrollDirection),
+        MacroStepKind.Delay => $"{Math.Clamp(step.DelayMs ?? 50, 1, 60000)} ms",
+        MacroStepKind.LayerSwitch =>
+            $"→ {LayerNameResolver?.Invoke(step.LayerId, step.LayerName) ?? step.LayerName ?? step.LayerId ?? "?"}",
+        _ => step.Kind.ToString()
+    };
+
+    public static string CanonicalizeKeys(IReadOnlyList<string> keys)
+    {
+        static int KeyOrder(string k) => k switch
+        {
+            "Control" => 0,
+            "Shift" => 1,
+            "Alt" => 2,
+            "Application" => 3,
+            _ => 4
+        };
+
+        var ordered = keys
+            .Distinct()
+            .Select((k, i) => (Key: k, Order: KeyOrder(k), Index: i))
+            .OrderBy(x => x.Order)
+            .ThenBy(x => x.Index)
+            .Select(x => x.Key);
+
+        return string.Join("+", ordered);
+    }
 
     public static List<BindingPresetFolder> BuildPresetFolders(IReadOnlyList<ButtonLayer> layers, string? currentLayerId)
     {

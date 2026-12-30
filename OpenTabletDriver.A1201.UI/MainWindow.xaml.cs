@@ -485,6 +485,7 @@ public partial class MainWindow : Window
                 InlineKeybindBar.Opacity = 0;
             }
             BtnHelpModeToggleSingle.Visibility = Visibility.Collapsed;
+            BtnEditMacro.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -508,6 +509,7 @@ public partial class MainWindow : Window
         }
 
         bool isHelp = BindingHelper.IsShortcutHelp(store, out bool isToggle);
+        bool isMacro = BindingHelper.IsMacro(store);
         _selectedHelpIsToggle = isToggle;
 
         if (!_isCapturingKey)
@@ -516,6 +518,11 @@ public partial class MainWindow : Window
             {
                 TxtSelectedKeyCurrent.Text = "ヘルプ";
                 TxtSelectedKeyCurrent.Foreground = (Brush)FindResource("SuccessBrush");
+            }
+            else if (isMacro)
+            {
+                TxtSelectedKeyCurrent.Text = BindingHelper.FormatBinding(store);
+                TxtSelectedKeyCurrent.Foreground = (Brush)FindResource("AccentBrush");
             }
             else
             {
@@ -536,6 +543,8 @@ public partial class MainWindow : Window
         {
             BtnHelpModeToggleSingle.Visibility = Visibility.Collapsed;
         }
+
+        BtnEditMacro.Visibility = isMacro && !_isCapturingKey ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateSelectedShelfWidth();
     }
@@ -699,6 +708,14 @@ public partial class MainWindow : Window
         if (_isCapturingKey) ResetCaptureState();
 
         var menu = new ContextMenu();
+        var currentStore = GetSelectedBindingStore();
+        var macroItem = new MenuItem
+        {
+            Header = BindingHelper.IsMacro(currentStore) ? "⚡ マクロを編集..." : "⚡ マクロを作成..."
+        };
+        macroItem.Click += (_, _) => OpenMacroEditorForSelected();
+        menu.Items.Add(macroItem);
+
         var folders = BindingHelper.BuildPresetFolders(_layerManager.Layers, _layerManager.ActiveLayer.Id);
 
         foreach (var folder in folders)
@@ -795,6 +812,44 @@ public partial class MainWindow : Window
 
     private void BtnHelpModeToggleSingle_Click(object sender, RoutedEventArgs e) =>
         ApplyBindingToSelected(BindingHelper.CreateShortcutHelp(toggleMode: !_selectedHelpIsToggle));
+
+    private PluginSettingStore? GetSelectedBindingStore()
+    {
+        if (_profile == null || _selectedIndex < 0) return null;
+        if (_selectedIndex >= TabletKeysCanvas.PenButton1Index)
+        {
+            int penIdx = _selectedIndex - TabletKeysCanvas.PenButton1Index;
+            return penIdx < _profile.BindingSettings.PenButtons.Count
+                ? _profile.BindingSettings.PenButtons[penIdx]
+                : null;
+        }
+        return _selectedIndex < _profile.BindingSettings.AuxButtons.Count
+            ? _profile.BindingSettings.AuxButtons[_selectedIndex]
+            : null;
+    }
+
+    private void BtnEditMacro_Click(object sender, RoutedEventArgs e) => OpenMacroEditorForSelected();
+
+    private void OpenMacroEditorForSelected()
+    {
+        if (_profile == null || _selectedIndex < 0) return;
+        if (_isCapturingKey) ResetCaptureState();
+
+        var currentStore = GetSelectedBindingStore();
+        BindingHelper.TryGetMacro(currentStore, out var existing);
+
+        var editor = new MacroEditorWindow(
+            BindingHelper.IsMacro(currentStore) ? existing : null,
+            _layerManager.Layers)
+        {
+            Owner = this
+        };
+
+        if (editor.ShowDialog() == true && editor.Result != null)
+        {
+            ApplyBindingToSelected(BindingHelper.CreateMacro(editor.Result));
+        }
+    }
 
     // ==================== LIVE DEVICE REPORTS ====================
     private void OnDeviceReport(DebugReportData data)
