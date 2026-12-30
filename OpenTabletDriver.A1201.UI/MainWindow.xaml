@@ -13,6 +13,9 @@
         ToolTipService.BetweenShowDelay="0"
         ToolTipService.InitialShowDelay="350"
         PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseDown="Window_PreviewMouseDown"
+        PreviewMouseWheel="Window_PreviewMouseWheel"
+        Deactivated="Window_Deactivated"
         SizeChanged="Window_SizeChanged">
 
     <Grid x:Name="RootGrid">
@@ -144,10 +147,11 @@
             <Grid x:Name="PageKeys" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,14">
+                <Grid Grid.Row="0" Margin="0,0,0,10">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
                         <TextBlock Text="ボタン・タッチバー・ペン" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
                         <TextBlock x:Name="TxtLastTriggeredKey" Text="" FontSize="12" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="14,0,0,0" />
@@ -158,44 +162,104 @@
                     </StackPanel>
                 </Grid>
 
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="244" />
-                    </Grid.ColumnDefinitions>
+                <!-- Layer Switcher Bar -->
+                <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="10,8" Margin="0,0,0,12">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                            <TextBlock Text="名前:" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBox x:Name="TxtLayerName" Width="116" Padding="6,4" FontSize="12"
+                                     ToolTip="現在のレイヤー名を変更 (Enterで確定)"
+                                     LostFocus="TxtLayerName_LostFocus" KeyDown="TxtLayerName_KeyDown" Margin="0,0,8,0" />
+                            <Button Content="+ 追加" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Margin="0,0,5,0"
+                                    ToolTip="新しいレイヤーを追加" Click="BtnAddLayer_Click" />
+                            <Button Content="複製" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Margin="0,0,5,0"
+                                    ToolTip="現在のレイヤーを複製" Click="BtnDuplicateLayer_Click" />
+                            <Button x:Name="BtnDeleteLayer" Content="削除" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5"
+                                    ToolTip="現在のレイヤーを削除" Click="BtnDeleteLayer_Click" />
+                        </StackPanel>
 
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="10">
-                        <controls:TabletKeysCanvas x:Name="KeysCanvas" />
-                    </Border>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="LayerTabsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
 
-                    <!-- Slim Binding Editor Panel -->
-                    <Border Grid.Column="2" Style="{StaticResource CardStyle}" Padding="14">
-                        <DockPanel LastChildFill="True">
-                            <StackPanel DockPanel.Dock="Top">
-                                <TextBlock x:Name="TxtSelectedKeyTitle" Text="キーを選択" FontSize="14.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="TxtSelectedKeyCurrent" Text="—" Foreground="{DynamicResource AccentBrush}" FontSize="12.5" FontWeight="SemiBold" Margin="0,3,0,12" />
+                <!-- Full-Width Hardware Diagram + Frameless Eva-HUD Inline Keybind Shelf -->
+                <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="10">
+                    <Grid x:Name="KeysCanvasContainer">
+                        <controls:TabletKeysCanvas x:Name="KeysCanvas" SizeChanged="KeysCanvas_SizeChanged" />
 
-                                <Button x:Name="BtnCaptureKey" Content="クリックしてキー入力" Style="{StaticResource SecondaryButton}" Height="36" FontSize="12" Click="BtnCaptureKey_Click" Margin="0,0,0,8" />
-                                <Button x:Name="BtnPenDefaultBinding" Content="ペン標準動作に戻す" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="12" Click="BtnPenDefaultBinding_Click" Margin="0,0,0,8" Visibility="Collapsed" />
-                                <Button Content="解除" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="12" Click="BtnClearBinding_Click" Margin="0,0,0,14" />
+                        <!-- Frameless Inline HUD Controls emerging cleanly upward from the extended shelf line -->
+                        <Grid x:Name="InlineBarClipHost"
+                              HorizontalAlignment="Left"
+                              VerticalAlignment="Top"
+                              ClipToBounds="True"
+                              Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="InlineHostPosTransform" X="0" Y="0" />
+                            </Grid.RenderTransform>
 
-                                <TextBlock Text="プリセット" Style="{StaticResource SubLabel}" Margin="0,0,0,5" />
+                            <StackPanel x:Name="InlineKeybindBar"
+                                        Orientation="Horizontal"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        Opacity="0">
+                                <StackPanel.RenderTransform>
+                                    <TranslateTransform x:Name="InlineBarTranslate" X="0" Y="14" />
+                                </StackPanel.RenderTransform>
+
+                                <!-- Prominent Assigned Shortcut -->
+                                <TextBlock x:Name="TxtSelectedKeyCurrent"
+                                           Text="未割り当て"
+                                           FontSize="15"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           MaxWidth="210"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="4,0,8,0" />
+
+                                <!-- Single-button Help Mode Toggle (replaces duplicate label; click to flip Hold <-> Toggle) -->
+                                <Button x:Name="BtnHelpModeToggleSingle"
+                                        Content="長押し"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Padding="7,2"
+                                        FontSize="10.5"
+                                        Margin="0,0,6,0"
+                                        VerticalAlignment="Center"
+                                        ToolTip="クリックで 長押し ⇔ 切り替え を変更"
+                                        Click="BtnHelpModeToggleSingle_Click" />
+
+                                <!-- 3 Frameless Square HUD Action Buttons: Record (●), Clear (Trash), Preset Kebab (⋮) -->
+                                <Button x:Name="BtnCaptureKey" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
+                                        Background="Transparent" BorderThickness="0"
+                                        ToolTip="キー・マウス入力を記録" Click="BtnCaptureKey_Click">
+                                    <Grid>
+                                        <Ellipse x:Name="IconRecordDot" Width="11" Height="11" Fill="#EF4444" />
+                                        <Rectangle x:Name="IconRecordStop" Width="9" Height="9" RadiusX="2" RadiusY="2" Fill="#EF4444" Visibility="Collapsed" />
+                                    </Grid>
+                                </Button>
+
+                                <Button x:Name="BtnClearBinding" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="0,0,2,0"
+                                        Background="Transparent" BorderThickness="0"
+                                        ToolTip="割り当てを解除" Click="BtnClearBinding_Click">
+                                    <Path Style="{StaticResource SvgIcon}" Data="{StaticResource SvgTrash}" Width="13" Height="13" />
+                                </Button>
+
+                                <Button x:Name="BtnPresetKebab" Style="{StaticResource IconButton}" Width="24" Height="26"
+                                        Background="Transparent" BorderThickness="0"
+                                        ToolTip="プリセットから選択" Click="BtnPresetKebab_Click">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
+                                        <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
+                                        <Ellipse Width="3" Height="3" Fill="{DynamicResource TextPrimaryBrush}" Margin="0,1" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-
-                            <ListBox x:Name="ListPresets" Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Foreground="{DynamicResource TextPrimaryBrush}" SelectionChanged="ListPresets_SelectionChanged">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Margin="2,2">
-                                            <TextBlock Text="{Binding Category}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Width="44" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
-                    </Border>
-                </Grid>
+                        </Grid>
+                    </Grid>
+                </Border>
             </Grid>
 
             <!-- ========== PAGE 3: PRESSURE & PEN FEEL ========== -->
@@ -338,7 +402,21 @@
                                 </Border>
                             </Grid>
 
-                            <CheckBox x:Name="ChkAlwaysExpandSidebar" Content="サイドバーを常に展開して固定する" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+                            <CheckBox x:Name="ChkAlwaysExpandSidebar" Content="サイドバーを常に展開して固定する" Margin="0,0,0,12" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+
+                            <CheckBox x:Name="ChkEnableAnimations" Content="アニメーションを有効にする" Margin="0,0,0,10" Checked="UiOption_Changed" Unchecked="UiOption_Changed" />
+
+                            <!-- Animation Speed Row -->
+                            <Grid x:Name="PanelAnimSpeed">
+                                <TextBlock Text="アニメーション速度" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                <Border HorizontalAlignment="Right" Background="{DynamicResource BgBaseBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="BtnAnimSlow" Content="ゆっくり" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" BorderThickness="0" Margin="0,0,3,0" Tag="0.55" Click="BtnAnimSpeed_Click" />
+                                        <Button x:Name="BtnAnimNormal" Content="標準" Style="{StaticResource PrimaryButton}" Padding="12,5" FontSize="12" Margin="0,0,3,0" Tag="1.0" Click="BtnAnimSpeed_Click" />
+                                        <Button x:Name="BtnAnimFast" Content="速い" Style="{StaticResource SecondaryButton}" Padding="12,5" FontSize="12" BorderThickness="0" Tag="1.8" Click="BtnAnimSpeed_Click" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

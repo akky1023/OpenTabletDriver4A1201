@@ -585,6 +585,35 @@ namespace OpenTabletDriver.Daemon
             return bindingHandler;
         }
 
+        public void UpdateBindingsLive(Profile profile)
+        {
+            foreach (var dev in Driver.InputDevices)
+            {
+                if (dev.Properties.Name != profile.Tablet)
+                    continue;
+                if (dev.OutputMode is not { } outputMode)
+                    continue;
+
+                profile.BindingSettings.MatchSpecifications(dev.Properties.Specifications);
+                var newHandler = CreateBindingHandler(dev, outputMode, profile.BindingSettings);
+                var currentElements = outputMode.Elements?.ToList() ?? [];
+                var oldHandler = currentElements.OfType<BindingHandler>().FirstOrDefault();
+
+                if (oldHandler != null)
+                {
+                    oldHandler.TransferPressedStateTo(newHandler, dev.TabletReference);
+                    int idx = currentElements.IndexOf(oldHandler);
+                    currentElements[idx] = newHandler;
+                }
+                else
+                {
+                    currentElements.Add(newHandler);
+                }
+
+                outputMode.Elements = currentElements;
+            }
+        }
+
         private static void SetBindingHandlerCollectionSettings(IServiceManager serviceManager, PluginSettingStoreCollection collection, Dictionary<int, BindingState?> targetDict, TabletReference tabletReference, bool bindingRequiresPressure = false)
         {
             for (int index = 0; index < collection.Count; index++)

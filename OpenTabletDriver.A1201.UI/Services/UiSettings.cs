@@ -20,6 +20,8 @@ public sealed class UiSettings
     public bool AlwaysExpandSidebar { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public bool StopDaemonOnClose { get; set; } = false;
+    public bool EnableAnimations { get; set; } = true;
+    public double AnimationSpeed { get; set; } = 1.0;
 
     private static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

@@ -9,13 +9,31 @@ using OtdMouseButton = OpenTabletDriver.Plugin.Platform.Pointer.MouseButton;
 namespace OpenTabletDriver.A1201.UI.Services;
 
 public record BindingPreset(string Label, string Category, Func<PluginSettingStore?> CreateStore);
+public record BindingPresetFolder(string Name, List<BindingPreset> Items);
 
 public static class BindingHelper
 {
+    public static Func<string?, string?, string>? LayerNameResolver { get; set; }
+
     public static string FormatBinding(PluginSettingStore? store)
     {
         if (store == null || string.IsNullOrWhiteSpace(store.Path))
             return "未割り当て";
+
+        if (store.Path == typeof(LayerSwitchBinding).FullName)
+        {
+            var id = store[nameof(LayerSwitchBinding.LayerId)]?.GetValue<string>();
+            var fallback = store[nameof(LayerSwitchBinding.LayerName)]?.GetValue<string>();
+            var name = LayerNameResolver?.Invoke(id, fallback) ?? fallback ?? id ?? "?";
+            return $"→ {name}";
+        }
+
+        if (store.Path == typeof(ShortcutHelpBinding).FullName)
+        {
+            var mode = store[nameof(ShortcutHelpBinding.Mode)]?.GetValue<string>();
+            bool isToggle = string.Equals(mode, ShortcutHelpBinding.ModeToggle, StringComparison.OrdinalIgnoreCase);
+            return isToggle ? "ヘルプ (切替)" : "ヘルプ (長押し)";
+        }
 
         if (store.Path == typeof(OtdKeyBinding).FullName)
         {
@@ -152,32 +170,100 @@ public static class BindingHelper
         return new PluginSettingStore(new AdaptiveBinding(action));
     }
 
-    public static PluginSettingStore? FromKeyEvent(KeyEventArgs e)
+    public static PluginSettingStore CreateLayerSwitch(string layerId, string layerName)
     {
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var store = new PluginSettingStore(typeof(LayerSwitchBinding));
+        SetStoreProperty(store, nameof(LayerSwitchBinding.LayerId), layerId);
+        SetStoreProperty(store, nameof(LayerSwitchBinding.LayerName), layerName);
+        return store;
+    }
 
-        // Ignore pure modifier presses so user can hold Ctrl/Shift/Alt and press another key
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
-            or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
-            return null;
+    public static PluginSettingStore CreateShortcutHelp(bool toggleMode)
+    {
+        var store = new PluginSettingStore(typeof(ShortcutHelpBinding));
+        SetStoreProperty(store, nameof(ShortcutHelpBinding.Mode),
+            toggleMode ? ShortcutHelpBinding.ModeToggle : ShortcutHelpBinding.ModeHold);
+        return store;
+    }
 
-        var etoKey = WpfKeyToEtoKey(key);
-        if (etoKey == null)
-            return null;
+    public static bool IsShortcutHelp(PluginSettingStore? store, out bool isToggle)
+    {
+        isToggle = false;
+        if (store == null || store.Path != typeof(ShortcutHelpBinding).FullName)
+            return false;
+        var mode = store[nameof(ShortcutHelpBinding.Mode)]?.GetValue<string>();
+        isToggle = string.Equals(mode, ShortcutHelpBinding.ModeToggle, StringComparison.OrdinalIgnoreCase);
+        return true;
+    }
 
-        var mods = new List<string>();
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) mods.Add("Control");
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) mods.Add("Shift");
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) mods.Add("Alt");
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Windows)) mods.Add("Application");
+    public static bool IsLayerSwitch(PluginSettingStore? store) =>
+        store?.Path == typeof(LayerSwitchBinding).FullName;
 
-        if (mods.Count > 0)
+    public static List<BindingPresetFolder> BuildPresetFolders(IReadOnlyList<ButtonLayer> layers, string? currentLayerId)
+    {
+        var layerItems = new List<BindingPreset>();
+        foreach (var layer in layers)
         {
-            mods.Add(etoKey);
-            return CreateMultiKey(string.Join("+", mods));
+            var capturedId = layer.Id;
+            var capturedName = layer.Name;
+            string suffix = layer.Id == currentLayerId ? " (現在)" : "";
+            layerItems.Add(new BindingPreset($"→ {capturedName}{suffix}", "レイヤー移動", () => CreateLayerSwitch(capturedId, capturedName)));
         }
 
-        return CreateKey(etoKey);
+        var mediaItems = new List<BindingPreset>
+        {
+            new("再生 / 一時停止", "メディア", () => CreateKey("PlayPause")),
+            new("前の曲", "メディア", () => CreateKey("PreviousSong")),
+            new("次の曲", "メディア", () => CreateKey("NextSong")),
+            new("ミュート", "メディア", () => CreateKey("Mute")),
+            new("音量アップ", "メディア", () => CreateKey("VolumeUp")),
+            new("音量ダウン", "メディア", () => CreateKey("VolumeDown")),
+        };
+
+        var otherItems = new List<BindingPreset>
+        {
+            new("ヘルプ表示", "その他", () => CreateShortcutHelp(toggleMode: false)),
+        };
+
+        return
+        [
+            new BindingPresetFolder("レイヤー移動", layerItems),
+            new BindingPresetFolder("メディア", mediaItems),
+            new BindingPresetFolder("その他", otherItems),
+        ];
+    }
+
+    public static PluginSettingStore? FromCapturedKeys(IReadOnlyList<string> capturedKeys)
+    {
+        if (capturedKeys.Count == 0)
+            return null;
+
+        // Place modifier keys first in canonical order, then remaining keys in press order
+        static int KeyOrder(string k) => k switch
+        {
+            "Control" => 0,
+            "Shift" => 1,
+            "Alt" => 2,
+            "Application" => 3,
+            _ => 4
+        };
+
+        var ordered = capturedKeys
+            .Distinct()
+            .Select((k, i) => (Key: k, Order: KeyOrder(k), Index: i))
+            .OrderBy(x => x.Order)
+            .ThenBy(x => x.Index)
+            .Select(x => x.Key)
+            .ToList();
+
+        return ordered.Count == 1
+            ? CreateKey(ordered[0])
+            : CreateMultiKey(string.Join("+", ordered));
+    }
+
+    public static string FormatCapturedPreview(IReadOnlyList<string> capturedKeys)
+    {
+        return string.Join("+", capturedKeys.Distinct().Select(FormatKeyName));
     }
 
     public static string? WpfKeyToEtoKey(Key key)
@@ -189,6 +275,10 @@ public static class BindingHelper
 
         return key switch
         {
+            Key.LeftCtrl or Key.RightCtrl => "Control",
+            Key.LeftShift or Key.RightShift => "Shift",
+            Key.LeftAlt or Key.RightAlt => "Alt",
+            Key.LWin or Key.RWin => "Application",
             Key.Space => "Space",
             Key.Enter => "Enter",
             Key.Escape => "Escape",
@@ -226,38 +316,5 @@ public static class BindingHelper
         };
     }
 
-    public static readonly List<BindingPreset> CommonPresets =
-    [
-        new("未割り当て (無効)", "基本", () => null),
-        new("元に戻す (Ctrl+Z)", "編集", () => CreateMultiKey("Control+Z")),
-        new("やり直し (Ctrl+Y)", "編集", () => CreateMultiKey("Control+Y")),
-        new("やり直し (Ctrl+Shift+Z)", "編集", () => CreateMultiKey("Control+Shift+Z")),
-        new("保存 (Ctrl+S)", "編集", () => CreateMultiKey("Control+S")),
-        new("コピー (Ctrl+C)", "編集", () => CreateMultiKey("Control+C")),
-        new("貼り付け (Ctrl+V)", "編集", () => CreateMultiKey("Control+V")),
-        new("切り取り (Ctrl+X)", "編集", () => CreateMultiKey("Control+X")),
-        new("拡大 (Ctrl++)", "お絵かき", () => CreateMultiKey("Control+Plus")),
-        new("縮小 (Ctrl+-)", "お絵かき", () => CreateMultiKey("Control+Minus")),
-        new("ブラシサイズ小 ([)", "お絵かき", () => CreateKey("LeftBracket")),
-        new("ブラシサイズ大 (])", "お絵かき", () => CreateKey("RightBracket")),
-        new("ブラシ (B)", "お絵かき", () => CreateKey("B")),
-        new("消しゴム (E)", "お絵かき", () => CreateKey("E")),
-        new("手のひら (Space)", "お絵かき", () => CreateKey("Space")),
-        new("スポイト (Alt)", "お絵かき", () => CreateKey("Alt")),
-        new("Shift (直線など)", "修飾", () => CreateKey("Shift")),
-        new("Ctrl", "修飾", () => CreateKey("Control")),
-        new("左クリック", "マウス", () => CreateMouse(OtdMouseButton.Left)),
-        new("右クリック", "マウス", () => CreateMouse(OtdMouseButton.Right)),
-        new("中クリック", "マウス", () => CreateMouse(OtdMouseButton.Middle)),
-        new("スクロール上", "マウス", () => CreateScroll("Up")),
-        new("スクロール下", "マウス", () => CreateScroll("Down")),
-        new("再生 / 一時停止", "メディア", () => CreateKey("PlayPause")),
-        new("前の曲", "メディア", () => CreateKey("PreviousSong")),
-        new("次の曲", "メディア", () => CreateKey("NextSong")),
-        new("ミュート", "メディア", () => CreateKey("Mute")),
-        new("音量アップ", "メディア", () => CreateKey("VolumeUp")),
-        new("音量ダウン", "メディア", () => CreateKey("VolumeDown")),
-        new("タスクビュー (Win+Tab)", "システム", () => CreateMultiKey("Application+Tab")),
-        new("デスクトップ表示 (Win+D)", "システム", () => CreateMultiKey("Application+D")),
-    ];
+    public static readonly List<BindingPreset> CommonPresets = [];
 }

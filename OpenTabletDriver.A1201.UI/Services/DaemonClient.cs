@@ -22,6 +22,11 @@ public sealed class DaemonClient : IDisposable
     public IDriverDaemon Instance => _daemon ?? throw new InvalidOperationException("Daemon is not started.");
     public bool IsConnected => _daemon != null;
 
+    public void UpdateBindingsLive(OpenTabletDriver.Desktop.Profiles.Profile profile)
+    {
+        _daemon?.UpdateBindingsLive(profile);
+    }
+
     public event EventHandler? Connected;
     public event EventHandler? Disconnected;
     public event EventHandler<LogMessage>? Message;
