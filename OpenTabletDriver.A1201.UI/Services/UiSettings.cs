@@ -20,6 +20,8 @@ public sealed class UiSettings
     public bool AlwaysExpandSidebar { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public bool StopDaemonOnClose { get; set; } = false;
+    public bool EnableAnimations { get; set; } = true;
+    public double AnimationSpeed { get; set; } = 1.0;
 
     private static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -145,15 +147,18 @@ public sealed class UiSettings
             SetBrush(res, SystemColors.InactiveSelectionHighlightBrushKey, 0x2D, 0x34, 0x46);
         }
 
-        if (window != null)
+        ApplyTitleBarTheme(light, window);
+    }
+
+    public static void ApplyTitleBarTheme(bool light, Window? window)
+    {
+        if (window == null) return;
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd != IntPtr.Zero)
         {
-            var hwnd = new WindowInteropHelper(window).Handle;
-            if (hwnd != IntPtr.Zero)
-            {
-                int darkVal = light ? 0 : 1;
-                if (DwmSetWindowAttribute(hwnd, 20, ref darkVal, sizeof(int)) != 0)
-                    DwmSetWindowAttribute(hwnd, 19, ref darkVal, sizeof(int));
-            }
+            int darkVal = light ? 0 : 1;
+            if (DwmSetWindowAttribute(hwnd, 20, ref darkVal, sizeof(int)) != 0)
+                DwmSetWindowAttribute(hwnd, 19, ref darkVal, sizeof(int));
         }
     }
 }

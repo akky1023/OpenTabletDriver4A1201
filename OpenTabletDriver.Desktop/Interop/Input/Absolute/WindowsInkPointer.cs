@@ -43,6 +43,7 @@ namespace OpenTabletDriver.Desktop.Interop.Input.Absolute
         private const int SM_XVIRTUALSCREEN = 76;
         private const int SM_YVIRTUALSCREEN = 77;
 
+        private readonly object _sync = new();
         private IntPtr _device;
         private bool _disposed;
 
@@ -73,64 +74,90 @@ namespace OpenTabletDriver.Desktop.Interop.Input.Absolute
 
         public void SetPosition(Vector2 pos)
         {
-            _position = pos;
-            _hasPosition = true;
-            _isInRange = true;
+            lock (_sync)
+            {
+                _position = pos;
+                _hasPosition = true;
+                _isInRange = true;
+            }
         }
 
         public void SetPressure(float percentage)
         {
-            _pressure = (uint)Math.Clamp((int)MathF.Round(percentage * 1024f), 0, 1024);
+            lock (_sync)
+            {
+                _pressure = (uint)Math.Clamp((int)MathF.Round(percentage * 1024f), 0, 1024);
+            }
         }
 
         public void SetTilt(Vector2 tilt)
         {
-            _tiltX = Math.Clamp((int)MathF.Round(tilt.X), -90, 90);
-            _tiltY = Math.Clamp((int)MathF.Round(tilt.Y), -90, 90);
+            lock (_sync)
+            {
+                _tiltX = Math.Clamp((int)MathF.Round(tilt.X), -90, 90);
+                _tiltY = Math.Clamp((int)MathF.Round(tilt.Y), -90, 90);
+            }
         }
 
         public void SetEraser(bool isEraser)
         {
-            _eraserActive = isEraser;
+            lock (_sync)
+            {
+                _eraserActive = isEraser;
+            }
         }
 
         public void Activate(PenAction action)
         {
-            switch (action)
+            lock (_sync)
             {
-                case PenAction.Tip:
-                    _tipActive = true;
-                    break;
-                case PenAction.Eraser:
-                    _eraserActive = true;
-                    _tipActive = true;
-                    break;
-                case PenAction.BarrelButton1:
-                case PenAction.BarrelButton2:
-                    _barrelActive = true;
-                    break;
+                switch (action)
+                {
+                    case PenAction.Tip:
+                        _tipActive = true;
+                        break;
+                    case PenAction.Eraser:
+                        _eraserActive = true;
+                        _tipActive = true;
+                        break;
+                    case PenAction.BarrelButton1:
+                    case PenAction.BarrelButton2:
+                        _barrelActive = true;
+                        break;
+                }
             }
         }
 
         public void Deactivate(PenAction action)
         {
-            switch (action)
+            lock (_sync)
             {
-                case PenAction.Tip:
-                    _tipActive = false;
-                    break;
-                case PenAction.Eraser:
-                    _eraserActive = false;
-                    _tipActive = false;
-                    break;
-                case PenAction.BarrelButton1:
-                case PenAction.BarrelButton2:
-                    _barrelActive = false;
-                    break;
+                switch (action)
+                {
+                    case PenAction.Tip:
+                        _tipActive = false;
+                        break;
+                    case PenAction.Eraser:
+                        _eraserActive = false;
+                        _tipActive = false;
+                        break;
+                    case PenAction.BarrelButton1:
+                    case PenAction.BarrelButton2:
+                        _barrelActive = false;
+                        break;
+                }
             }
         }
 
         public void Reset()
+        {
+            lock (_sync)
+            {
+                ResetLocked();
+            }
+        }
+
+        private void ResetLocked()
         {
             if (_device == IntPtr.Zero || !_isInRange)
                 return;
@@ -153,15 +180,18 @@ namespace OpenTabletDriver.Desktop.Interop.Input.Absolute
 
         public void Flush()
         {
-            if (_device == IntPtr.Zero || !_hasPosition || !_isInRange)
-                return;
+            lock (_sync)
+            {
+                if (_disposed || _device == IntPtr.Zero || !_hasPosition || !_isInRange)
+                    return;
 
-            bool inContact = _tipActive;
-            bool isDown = inContact && !_wasInContact;
-            bool isUp = !inContact && _wasInContact;
+                bool inContact = _tipActive;
+                bool isDown = inContact && !_wasInContact;
+                bool isUp = !inContact && _wasInContact;
 
-            InjectCurrent(inRange: true, inContact: inContact, isDown: isDown, isUp: isUp);
-            _wasInContact = inContact;
+                InjectCurrent(inRange: true, inContact: inContact, isDown: isDown, isUp: isUp);
+                _wasInContact = inContact;
+            }
         }
 
         private void InjectCurrent(bool inRange, bool inContact, bool isDown, bool isUp)
@@ -235,13 +265,16 @@ namespace OpenTabletDriver.Desktop.Interop.Input.Absolute
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
-            Reset();
-            if (_device != IntPtr.Zero)
+            lock (_sync)
             {
-                DestroySyntheticPointerDevice(_device);
-                _device = IntPtr.Zero;
+                if (_disposed) return;
+                _disposed = true;
+                ResetLocked();
+                if (_device != IntPtr.Zero)
+                {
+                    DestroySyntheticPointerDevice(_device);
+                    _device = IntPtr.Zero;
+                }
             }
             GC.SuppressFinalize(this);
         }

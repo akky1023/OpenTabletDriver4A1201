@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using OpenTabletDriver.A1201.UI.Controls;
+using OpenTabletDriver.A1201.UI.Overlays;
 using OpenTabletDriver.A1201.UI.Services;
 using OpenTabletDriver.Configurations.Parsers.Artisul;
 using OpenTabletDriver.Desktop;
@@ -26,6 +27,12 @@ namespace OpenTabletDriver.A1201.UI;
 public partial class MainWindow : Window
 {
     private readonly DaemonClient _daemon = new();
+    private readonly LayerManager _layerManager = new();
+    private readonly LayerToastWindow _layerToast = new();
+    private readonly ShortcutHelpOverlayWindow _helpOverlay = new();
+    private readonly KeyboardCaptureHook _keyCaptureHook = new();
+    private readonly Queue<string> _logBuffer = new();
+    private DiagnosticsWindow? _diagnosticsWindow;
     private TrayIconService? _tray;
     private Settings? _settings;
     private Profile? _profile;
@@ -39,6 +46,7 @@ public partial class MainWindow : Window
     private bool _isVerticalAreaLayout;
     private bool _servicesStarted;
     private bool _isExiting;
+    private bool _isSaving;
 
     // Unified selection index matching TabletKeysCanvas:
     // 0..7 = physical K1..K8, 8..23 = touch bar T1..T16, 24 = Pen P1 (closer to tip), 25 = Pen P2 (farther from tip)
@@ -53,7 +61,31 @@ public partial class MainWindow : Window
         };
 
         KeysCanvas.KeySelected += SelectKeyIndex;
-        ListPresets.ItemsSource = BindingHelper.CommonPresets;
+        KeysCanvas.SelectedShelfUpdated += OnSelectedShelfUpdated;
+        BindingHelper.LayerNameResolver = (id, fallback) => _layerManager.ResolveLayerName(id, fallback);
+
+        _keyCaptureHook.CaptureUpdated += keys =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_isCapturingKey)
+                {
+                    TxtSelectedKeyCurrent.Text = $"● {BindingHelper.FormatCapturedPreview(keys)}";
+                    UpdateSelectedShelfWidth();
+                }
+            });
+        _keyCaptureHook.CaptureCompleted += keys =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!_isCapturingKey) return;
+                var store = BindingHelper.FromCapturedKeys(keys);
+                ResetCaptureState();
+                if (store != null)
+                    ApplyBindingToSelected(store);
+            });
+
+        LayerSwitchBinding.LayerSwitchRequested += OnLayerSwitchRequested;
+        ShortcutHelpBinding.HoldStateChanged += OnShortcutHelpHoldChanged;
+        ShortcutHelpBinding.ToggleRequested += OnShortcutHelpToggleRequested;
 
         TabletCanvas.AreaChanged += TabletCanvas_AreaChanged;
         TabletCanvas.RotationChanged += TabletCanvas_RotationChanged;
@@ -101,10 +133,12 @@ public partial class MainWindow : Window
         _ = SetTabletDebugSafeAsync(true);
     }
 
+    private bool NeedsTabletDebug => IsVisible || (_diagnosticsWindow?.IsVisible == true);
+
     private void HideToTray()
     {
         Hide();
-        _ = SetTabletDebugSafeAsync(false);
+        _ = SetTabletDebugSafeAsync(NeedsTabletDebug);
     }
 
     public void ExitApplication()
@@ -144,7 +178,7 @@ public partial class MainWindow : Window
         try
         {
             if (_daemon.IsConnected)
-                await _daemon.Instance.SetTabletDebug(enabled);
+                await _daemon.SetTabletDebugAsync(enabled);
         }
         catch { }
     }
@@ -160,6 +194,16 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Closed(object? sender, EventArgs e)
     {
+        LayerSwitchBinding.LayerSwitchRequested -= OnLayerSwitchRequested;
+        ShortcutHelpBinding.HoldStateChanged -= OnShortcutHelpHoldChanged;
+        ShortcutHelpBinding.ToggleRequested -= OnShortcutHelpToggleRequested;
+
+        _keyCaptureHook.Dispose();
+        _diagnosticsWindow?.Close();
+        _diagnosticsWindow = null;
+        _layerToast.Close();
+        _helpOverlay.Close();
+
         _tray?.Dispose();
         _tray = null;
 
@@ -178,15 +222,15 @@ public partial class MainWindow : Window
         if (!_daemon.IsConnected) return;
         try
         {
-            var logs = await _daemon.Instance.GetCurrentLog();
+            var logs = await _daemon.GetCurrentLogAsync();
             foreach (var l in logs) AppendLog(l);
 
             var tablets = (await _daemon.Instance.GetTablets()).ToList();
             if (tablets.Count == 0)
-                tablets = (await _daemon.Instance.DetectTablets()).ToList();
+                tablets = await _daemon.DetectTabletsAsync();
 
             await LoadSettingsAndTabletAsync(tablets);
-            await SetTabletDebugSafeAsync(IsVisible);
+            await SetTabletDebugSafeAsync(NeedsTabletDebug);
         }
         catch (Exception ex)
         {
@@ -231,7 +275,15 @@ public partial class MainWindow : Window
             _profile = _settings.Profiles.FirstOrDefault();
         }
 
+        _layerManager.LoadOrInitialize(_profile);
+        if (_profile != null)
+        {
+            _layerManager.ApplyActiveLayerToProfile(_profile);
+            _daemon.UpdateBindingsLive(_profile);
+        }
+
         SyncUiFromProfile();
+        RefreshLayerBar();
         SetUnsaved(false);
     }
 
@@ -315,8 +367,8 @@ public partial class MainWindow : Window
             var bind = _profile.BindingSettings;
             SliderTipThreshold.Value = bind.TipActivationThreshold;
             TxtTipThreshold.Text = $"{bind.TipActivationThreshold:0.#}%";
-            ChkDisablePressure.IsChecked = bind.DisablePressure;
-            ChkDisableTilt.IsChecked = bind.DisableTilt;
+            ChkDisablePressure.IsChecked = !bind.DisablePressure;
+            ChkDisableTilt.IsChecked = !bind.DisableTilt;
 
             var curveFilter = _profile.Filters.FirstOrDefault(f => f?.Path == typeof(PressureCurveFilter).FullName);
             var ptsStr = curveFilter?[nameof(PressureCurveFilter.Points)]?.GetValue<string>();
@@ -393,44 +445,163 @@ public partial class MainWindow : Window
     private void SelectKeyIndex(int index)
     {
         _selectedIndex = index;
-        _isCapturingKey = false;
-        BtnCaptureKey.Content = "クリックしてキー入力";
+        ResetCaptureState();
         RefreshAllDiagramButtons(null, null);
         RefreshSelectedBindingPanel();
     }
+
+    private void ResetCaptureState()
+    {
+        _isCapturingKey = false;
+        _keyCaptureHook.Stop();
+        UpdateCaptureVisual(false);
+        RefreshSelectedBindingPanel();
+    }
+
+    private void UpdateCaptureVisual(bool capturing)
+    {
+        KeysCanvas.IsRecording = capturing;
+        IconRecordDot.Visibility = capturing ? Visibility.Collapsed : Visibility.Visible;
+        IconRecordStop.Visibility = capturing ? Visibility.Visible : Visibility.Collapsed;
+        BtnCaptureKey.Background = capturing
+            ? new SolidColorBrush(Color.FromArgb(0x38, 0xEF, 0x44, 0x44))
+            : Brushes.Transparent;
+        BtnCaptureKey.ToolTip = capturing ? "記録をキャンセル" : "キー・マウス入力を記録";
+        TxtSelectedKeyCurrent.Foreground = capturing
+            ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
+            : (Brush)FindResource("TextPrimaryBrush");
+    }
+
+    private bool _selectedHelpIsToggle;
+    private double _cachedInlineBarW = 180;
+    private double _cachedInlineBarH = 28;
 
     private void RefreshSelectedBindingPanel()
     {
         if (_profile == null || _selectedIndex < 0)
         {
-            TxtSelectedKeyTitle.Text = "キーを選択";
-            TxtSelectedKeyCurrent.Text = "—";
-            BtnPenDefaultBinding.Visibility = Visibility.Collapsed;
+            if (!UiSettings.Current.EnableAnimations)
+            {
+                InlineBarClipHost.Visibility = Visibility.Collapsed;
+                InlineKeybindBar.Opacity = 0;
+            }
+            BtnHelpModeToggleSingle.Visibility = Visibility.Collapsed;
+            BtnEditMacro.Visibility = Visibility.Collapsed;
             return;
         }
 
-        bool isPen = _selectedIndex >= TabletKeysCanvas.PenButton1Index;
-        BtnPenDefaultBinding.Visibility = isPen ? Visibility.Visible : Visibility.Collapsed;
+        InlineBarClipHost.Visibility = Visibility.Visible;
 
+        bool isPen = _selectedIndex >= TabletKeysCanvas.PenButton1Index;
+
+        PluginSettingStore? store;
         if (isPen)
         {
             int penIdx = _selectedIndex - TabletKeysCanvas.PenButton1Index;
-            TxtSelectedKeyTitle.Text = penIdx == 0 ? "ペン P1 (ペン先側)" : "ペン P2 (後ろ側)";
-            var store = penIdx < _profile.BindingSettings.PenButtons.Count
+            store = penIdx < _profile.BindingSettings.PenButtons.Count
                 ? _profile.BindingSettings.PenButtons[penIdx]
                 : null;
-            TxtSelectedKeyCurrent.Text = BindingHelper.FormatBinding(store);
         }
         else
         {
-            TxtSelectedKeyTitle.Text = _selectedIndex < 8
-                ? $"物理キー K{_selectedIndex + 1}"
-                : $"タッチバー T{_selectedIndex - 7}";
-            var store = _selectedIndex < _profile.BindingSettings.AuxButtons.Count
+            store = _selectedIndex < _profile.BindingSettings.AuxButtons.Count
                 ? _profile.BindingSettings.AuxButtons[_selectedIndex]
                 : null;
-            TxtSelectedKeyCurrent.Text = BindingHelper.FormatBinding(store);
         }
+
+        bool isHelp = BindingHelper.IsShortcutHelp(store, out bool isToggle);
+        bool isMacro = BindingHelper.IsMacro(store);
+        _selectedHelpIsToggle = isToggle;
+
+        if (!_isCapturingKey)
+        {
+            if (isHelp)
+            {
+                TxtSelectedKeyCurrent.Text = "ヘルプ";
+                TxtSelectedKeyCurrent.Foreground = (Brush)FindResource("SuccessBrush");
+            }
+            else if (isMacro)
+            {
+                TxtSelectedKeyCurrent.Text = BindingHelper.FormatBinding(store);
+                TxtSelectedKeyCurrent.Foreground = (Brush)FindResource("AccentBrush");
+            }
+            else
+            {
+                string formatted = BindingHelper.FormatBinding(store);
+                TxtSelectedKeyCurrent.Text = formatted;
+                TxtSelectedKeyCurrent.Foreground = formatted == "未割り当て"
+                    ? (Brush)FindResource("TextMutedBrush")
+                    : (Brush)FindResource("TextPrimaryBrush");
+            }
+        }
+
+        if (isHelp && !_isCapturingKey)
+        {
+            BtnHelpModeToggleSingle.Visibility = Visibility.Visible;
+            BtnHelpModeToggleSingle.Content = isToggle ? "切り替え" : "長押し";
+        }
+        else
+        {
+            BtnHelpModeToggleSingle.Visibility = Visibility.Collapsed;
+        }
+
+        BtnEditMacro.Visibility = isMacro && !_isCapturingKey ? Visibility.Visible : Visibility.Collapsed;
+
+        UpdateSelectedShelfWidth();
+    }
+
+    private void UpdateSelectedShelfWidth()
+    {
+        if (InlineBarClipHost.Visibility != Visibility.Visible) return;
+        InlineKeybindBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _cachedInlineBarW = Math.Max(InlineKeybindBar.DesiredSize.Width, 140);
+        _cachedInlineBarH = Math.Max(InlineKeybindBar.DesiredSize.Height, 28);
+
+        double neededW = Math.Max(_cachedInlineBarW + 10, 175);
+        InlineBarClipHost.Width = neededW;
+        InlineBarClipHost.Height = _cachedInlineBarH + 2;
+
+        if (Math.Abs(KeysCanvas.SelectedContentWidth - neededW) > 0.5)
+        {
+            KeysCanvas.SelectedContentWidth = neededW;
+            KeysCanvas.Refresh();
+        }
+    }
+
+    private void OnSelectedShelfUpdated(double shelfLeft, double shelfY, double shelfWidth, double animProgress, bool extendsLeft)
+    {
+        if (animProgress <= 0.01)
+        {
+            InlineBarClipHost.Visibility = Visibility.Collapsed;
+            InlineKeybindBar.Opacity = 0;
+            return;
+        }
+
+        if (InlineBarClipHost.Visibility != Visibility.Visible)
+            InlineBarClipHost.Visibility = Visibility.Visible;
+
+        double hostH = _cachedInlineBarH + 2;
+        double left = shelfLeft;
+        double top = shelfY - hostH - 2;
+
+        // Render-thread TranslateTransform updates immediately without layout invalidation!
+        InlineHostPosTransform.X = left;
+        InlineHostPosTransform.Y = top;
+        if (Math.Abs(InlineBarClipHost.Width - shelfWidth) > 0.5)
+            InlineBarClipHost.Width = shelfWidth;
+
+        // Phase 2 (0.32 -> 1.0): smoothly emerge upward from the glowing shelf line below (and retract back down on close!)
+        double riseT = Math.Clamp((animProgress - 0.32) / 0.68, 0.0, 1.0);
+        double riseEased = 1.0 - Math.Pow(1.0 - riseT, 3.0);
+
+        InlineKeybindBar.Opacity = riseEased;
+        InlineBarTranslate.X = 0;
+        InlineBarTranslate.Y = (1.0 - riseEased) * (_cachedInlineBarH * 0.78);
+    }
+
+    private void KeysCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        KeysCanvas.Refresh();
     }
 
     private void ApplyBindingToSelected(PluginSettingStore? store)
@@ -451,9 +622,234 @@ public partial class MainWindow : Window
             _profile.BindingSettings.AuxButtons[_selectedIndex] = store;
         }
 
+        _layerManager.SyncActiveLayerFromProfile(_profile);
+        _helpOverlay.UpdateIfVisible(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
+
         RefreshAllDiagramButtons(null, null);
         RefreshSelectedBindingPanel();
         SetUnsaved(true);
+    }
+
+    // ==================== LAYERS & OVERLAYS ====================
+    private void OnLayerSwitchRequested(string targetLayerId)
+    {
+        Dispatcher.BeginInvoke(() => SwitchToLayer(targetLayerId, showToast: true));
+    }
+
+    private void OnShortcutHelpHoldChanged(bool pressed)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (pressed)
+                _helpOverlay.ShowHold(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
+            else
+                _helpOverlay.ReleaseHold();
+        });
+    }
+
+    private void OnShortcutHelpToggleRequested()
+    {
+        Dispatcher.BeginInvoke(() =>
+            _helpOverlay.Toggle(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count));
+    }
+
+    private void SwitchToLayer(string targetLayerId, bool showToast)
+    {
+        if (!_layerManager.SwitchTo(targetLayerId)) return;
+
+        if (_profile != null)
+        {
+            _layerManager.ApplyActiveLayerToProfile(_profile);
+            _daemon.UpdateBindingsLive(_profile);
+        }
+
+        _layerManager.Save();
+
+        RefreshLayerBar();
+        RefreshAllDiagramButtons(null, null);
+        RefreshSelectedBindingPanel();
+
+        if (showToast)
+            _layerToast.ShowLayer(_layerManager.ActiveLayer.Name, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
+
+        _helpOverlay.UpdateIfVisible(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
+    }
+
+    private void RefreshLayerBar()
+    {
+        if (LayerTabsPanel == null) return;
+        LayerTabsPanel.Children.Clear();
+
+        var activeId = _layerManager.ActiveLayer.Id;
+        foreach (var layer in _layerManager.Layers)
+        {
+            bool isActive = layer.Id == activeId;
+            var btn = new Button
+            {
+                Content = layer.Name,
+                Style = (Style)FindResource(isActive ? "PrimaryButton" : "SecondaryButton"),
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 6, 0),
+                Tag = layer.Id
+            };
+            btn.Click += (_, _) => SwitchToLayer(layer.Id, showToast: false);
+            LayerTabsPanel.Children.Add(btn);
+        }
+
+        _suppressUiEvents = true;
+        TxtLayerName.Text = _layerManager.ActiveLayer.Name;
+        BtnDeleteLayer.IsEnabled = _layerManager.Layers.Count > 1;
+        _suppressUiEvents = false;
+    }
+
+    private void BtnPresetKebab_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedIndex < 0) return;
+        if (_isCapturingKey) ResetCaptureState();
+
+        var menu = new ContextMenu();
+        var currentStore = GetSelectedBindingStore();
+        var macroItem = new MenuItem
+        {
+            Header = BindingHelper.IsMacro(currentStore) ? "⚡ マクロを編集..." : "⚡ マクロを作成..."
+        };
+        macroItem.Click += (_, _) => OpenMacroEditorForSelected();
+        menu.Items.Add(macroItem);
+
+        var folders = BindingHelper.BuildPresetFolders(_layerManager.Layers, _layerManager.ActiveLayer.Id);
+
+        foreach (var folder in folders)
+        {
+            var folderItem = new MenuItem { Header = folder.Name };
+            foreach (var preset in folder.Items)
+            {
+                var captured = preset;
+                var leaf = new MenuItem { Header = captured.Label };
+                leaf.Click += (_, _) => ApplyBindingToSelected(captured.CreateStore());
+                folderItem.Items.Add(leaf);
+            }
+            menu.Items.Add(folderItem);
+        }
+
+        if (_selectedIndex >= TabletKeysCanvas.PenButton1Index)
+        {
+            var penDefault = new MenuItem { Header = "ペン標準動作に戻す" };
+            penDefault.Click += (_, _) => BtnPenDefaultBinding_Click(this, new RoutedEventArgs());
+            menu.Items.Add(penDefault);
+        }
+
+        menu.PlacementTarget = BtnPresetKebab;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void CommitActiveLayerRename()
+    {
+        if (_suppressUiEvents) return;
+        string newName = TxtLayerName.Text.Trim();
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            _suppressUiEvents = true;
+            TxtLayerName.Text = _layerManager.ActiveLayer.Name;
+            _suppressUiEvents = false;
+            return;
+        }
+
+        if (_layerManager.ActiveLayer.Name == newName) return;
+        _layerManager.ActiveLayer.Name = newName;
+        RefreshLayerBar();
+        RefreshAllDiagramButtons(null, null);
+        RefreshSelectedBindingPanel();
+        _helpOverlay.UpdateIfVisible(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
+        SetUnsaved(true);
+    }
+
+    private void TxtLayerName_LostFocus(object sender, RoutedEventArgs e) => CommitActiveLayerRename();
+
+    private void TxtLayerName_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitActiveLayerRename();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    private void BtnAddLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_profile != null)
+            _layerManager.SyncActiveLayerFromProfile(_profile);
+
+        var created = _layerManager.AddLayer(copyFromActive: false);
+        SwitchToLayer(created.Id, showToast: false);
+        SetUnsaved(true);
+    }
+
+    private void BtnDuplicateLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_profile != null)
+            _layerManager.SyncActiveLayerFromProfile(_profile);
+
+        var created = _layerManager.AddLayer($"{_layerManager.ActiveLayer.Name} (コピー)", copyFromActive: true);
+        SwitchToLayer(created.Id, showToast: false);
+        SetUnsaved(true);
+    }
+
+    private void BtnDeleteLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_layerManager.Layers.Count <= 1) return;
+        var target = _layerManager.ActiveLayer;
+        if (MessageBox.Show($"レイヤー「{target.Name}」を削除しますか？", "確認", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        if (_layerManager.DeleteLayer(target.Id))
+        {
+            SwitchToLayer(_layerManager.ActiveLayer.Id, showToast: false);
+            SetUnsaved(true);
+        }
+    }
+
+    private void BtnHelpModeToggleSingle_Click(object sender, RoutedEventArgs e) =>
+        ApplyBindingToSelected(BindingHelper.CreateShortcutHelp(toggleMode: !_selectedHelpIsToggle));
+
+    private PluginSettingStore? GetSelectedBindingStore()
+    {
+        if (_profile == null || _selectedIndex < 0) return null;
+        if (_selectedIndex >= TabletKeysCanvas.PenButton1Index)
+        {
+            int penIdx = _selectedIndex - TabletKeysCanvas.PenButton1Index;
+            return penIdx < _profile.BindingSettings.PenButtons.Count
+                ? _profile.BindingSettings.PenButtons[penIdx]
+                : null;
+        }
+        return _selectedIndex < _profile.BindingSettings.AuxButtons.Count
+            ? _profile.BindingSettings.AuxButtons[_selectedIndex]
+            : null;
+    }
+
+    private void BtnEditMacro_Click(object sender, RoutedEventArgs e) => OpenMacroEditorForSelected();
+
+    private void OpenMacroEditorForSelected()
+    {
+        if (_profile == null || _selectedIndex < 0) return;
+        if (_isCapturingKey) ResetCaptureState();
+
+        var currentStore = GetSelectedBindingStore();
+        BindingHelper.TryGetMacro(currentStore, out var existing);
+
+        var editor = new MacroEditorWindow(
+            BindingHelper.IsMacro(currentStore) ? existing : null,
+            _layerManager.Layers)
+        {
+            Owner = this
+        };
+
+        if (editor.ShowDialog() == true && editor.Result != null)
+        {
+            ApplyBindingToSelected(BindingHelper.CreateMacro(editor.Result));
+        }
     }
 
     // ==================== LIVE DEVICE REPORTS ====================
@@ -462,16 +858,18 @@ public partial class MainWindow : Window
         var report = data.ToObject();
         if (report == null) return;
 
-        if (PageDiag.Visibility == Visibility.Visible)
+        if (_diagnosticsWindow is { IsVisible: true })
         {
-            TxtDiagReportType.Text = $"Type: {report.GetType().Name}";
-            if (report is IDeviceReport devReport)
-                TxtDiagRawHex.Text = $"Raw:  {BitConverter.ToString(devReport.Raw).Replace("-", " ")}";
+            string? rawHex = report is IDeviceReport devReport
+                ? BitConverter.ToString(devReport.Raw).Replace("-", " ")
+                : null;
+            _diagnosticsWindow.UpdateReport(report.GetType().Name, rawHex);
         }
 
         if (report is IAuxReport auxReport)
         {
             RefreshAllDiagramButtons(auxReport.AuxButtons, null);
+            _helpOverlay.UpdateLiveButtons(auxReport.AuxButtons, null);
             TabletCanvas.LiveAuxButtons = auxReport.AuxButtons;
             if (PageArea.Visibility == Visibility.Visible)
                 TabletCanvas.Refresh();
@@ -484,8 +882,8 @@ public partial class MainWindow : Window
             }
 
             TxtLastTriggeredKey.Text = activeNames.Count > 0 ? $"● {string.Join(", ", activeNames)}" : "";
-            if (PageDiag.Visibility == Visibility.Visible)
-                TxtDiagAuxState.Text = activeNames.Count > 0 ? $"Buttons: {string.Join(", ", activeNames)}" : "Buttons: (なし)";
+            if (_diagnosticsWindow is { IsVisible: true })
+                _diagnosticsWindow.UpdateAuxState(activeNames.Count > 0 ? $"Buttons: {string.Join(", ", activeNames)}" : "Buttons: (なし)");
         }
 
         if (report is ITabletReport tabReport)
@@ -496,6 +894,7 @@ public partial class MainWindow : Window
 
             if (PageKeys.Visibility == Visibility.Visible)
                 RefreshAllDiagramButtons(null, tabReport.PenButtons);
+            _helpOverlay.UpdateLiveButtons(null, tabReport.PenButtons);
 
             if (PageArea.Visibility == Visibility.Visible)
             {
@@ -556,7 +955,11 @@ public partial class MainWindow : Window
             var ui = UiSettings.Current;
             ApplyThemeUi(ui.IsLightTheme, save: false);
             ApplyScaleUi(ui.UiScale, save: false);
+            ApplyAnimSpeedUi(ui.AnimationSpeed, save: false);
             ChkAlwaysExpandSidebar.IsChecked = ui.AlwaysExpandSidebar;
+            ChkEnableAnimations.IsChecked = ui.EnableAnimations;
+            PanelAnimSpeed.IsEnabled = ui.EnableAnimations;
+            PanelAnimSpeed.Opacity = ui.EnableAnimations ? 1.0 : 0.45;
             ChkMinimizeToTray.IsChecked = ui.MinimizeToTray;
             ChkAutoStart.IsChecked = UiSettings.IsAutoStartEnabled();
             if (ui.AlwaysExpandSidebar)
@@ -586,11 +989,11 @@ public partial class MainWindow : Window
         _sidebarExpanded = expanded;
 
         bool pinMode = UiSettings.Current.AlwaysExpandSidebar;
-        MainContentGrid.Margin = new Thickness(pinMode ? 214 : 76, 14, 18, 14);
+        MainContentGrid.Margin = new Thickness(pinMode ? 208 : 70, 10, 14, 10);
         double targetW = expanded ? 196 : 58;
         double targetBackdrop = (expanded && !pinMode) ? 1.0 : 0.0;
 
-        if (instant)
+        if (instant || !UiSettings.Current.EnableAnimations)
         {
             SidebarBorder.BeginAnimation(WidthProperty, null);
             SidebarBorder.Width = targetW;
@@ -599,8 +1002,9 @@ public partial class MainWindow : Window
         }
         else
         {
+            double speed = Math.Clamp(UiSettings.Current.AnimationSpeed, 0.25, 4.0);
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var dur = TimeSpan.FromMilliseconds(180);
+            var dur = TimeSpan.FromMilliseconds(180 / speed);
             SidebarBorder.BeginAnimation(WidthProperty, new DoubleAnimation(targetW, dur) { EasingFunction = ease });
             SidebarBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(targetBackdrop, dur) { EasingFunction = ease });
         }
@@ -614,6 +1018,7 @@ public partial class MainWindow : Window
     private void ApplyThemeUi(bool light, bool save)
     {
         UiSettings.ApplyTheme(light, this);
+        UiSettings.ApplyTitleBarTheme(light, _diagnosticsWindow);
         SidebarBackdrop.Background = new SolidColorBrush(light ? Color.FromArgb(0x30, 0x0F, 0x17, 0x2A) : Color.FromArgb(0x68, 0x00, 0x00, 0x00));
         BtnThemeDark.Style = (Style)FindResource(light ? "SecondaryButton" : "PrimaryButton");
         BtnThemeLight.Style = (Style)FindResource(light ? "PrimaryButton" : "SecondaryButton");
@@ -624,6 +1029,7 @@ public partial class MainWindow : Window
         DisplayCanvas.Refresh();
         KeysCanvas.Refresh();
         PressureCanvas.Refresh();
+        _helpOverlay.UpdateIfVisible(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
 
         if (save) UiSettings.Current.Save();
     }
@@ -639,6 +1045,7 @@ public partial class MainWindow : Window
         UiSettings.Current.UiScale = scale;
         RootScale.ScaleX = scale;
         RootScale.ScaleY = scale;
+        _diagnosticsWindow?.ApplyScale(scale);
 
         bool s100 = Math.Abs(scale - 1.0) < 0.01;
         bool s115 = Math.Abs(scale - 1.15) < 0.01;
@@ -655,11 +1062,38 @@ public partial class MainWindow : Window
         UpdateResponsiveAreaLayout();
     }
 
+    private void BtnAnimSpeed_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && double.TryParse(btn.Tag?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double speed))
+            ApplyAnimSpeedUi(speed, save: true);
+    }
+
+    private void ApplyAnimSpeedUi(double speed, bool save)
+    {
+        UiSettings.Current.AnimationSpeed = speed;
+
+        bool slow = speed < 0.75;
+        bool fast = speed > 1.35;
+        bool normal = !slow && !fast;
+
+        BtnAnimSlow.Style = (Style)FindResource(slow ? "PrimaryButton" : "SecondaryButton");
+        BtnAnimNormal.Style = (Style)FindResource(normal ? "PrimaryButton" : "SecondaryButton");
+        BtnAnimFast.Style = (Style)FindResource(fast ? "PrimaryButton" : "SecondaryButton");
+        if (!slow) BtnAnimSlow.BorderThickness = new Thickness(0);
+        if (!normal) BtnAnimNormal.BorderThickness = new Thickness(0);
+        if (!fast) BtnAnimFast.BorderThickness = new Thickness(0);
+
+        if (save) UiSettings.Current.Save();
+    }
+
     private void UiOption_Changed(object sender, RoutedEventArgs e)
     {
         if (_suppressUiEvents) return;
         UiSettings.Current.AlwaysExpandSidebar = ChkAlwaysExpandSidebar.IsChecked == true;
+        UiSettings.Current.EnableAnimations = ChkEnableAnimations.IsChecked == true;
         UiSettings.Current.MinimizeToTray = ChkMinimizeToTray.IsChecked == true;
+        PanelAnimSpeed.IsEnabled = UiSettings.Current.EnableAnimations;
+        PanelAnimSpeed.Opacity = UiSettings.Current.EnableAnimations ? 1.0 : 0.45;
         UiSettings.Current.Save();
 
         SetSidebarExpanded(UiSettings.Current.AlwaysExpandSidebar);
@@ -678,6 +1112,28 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
     }
 
+    private void BtnOpenDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        if (_diagnosticsWindow != null)
+        {
+            if (_diagnosticsWindow.WindowState == WindowState.Minimized)
+                _diagnosticsWindow.WindowState = WindowState.Normal;
+            _diagnosticsWindow.Activate();
+            return;
+        }
+
+        _diagnosticsWindow = new DiagnosticsWindow();
+        _diagnosticsWindow.LoadLogs(_logBuffer);
+        _diagnosticsWindow.LogsCleared += () => _logBuffer.Clear();
+        _diagnosticsWindow.Closed += (_, _) =>
+        {
+            _diagnosticsWindow = null;
+            _ = SetTabletDebugSafeAsync(NeedsTabletDebug);
+        };
+        _diagnosticsWindow.Show();
+        _ = SetTabletDebugSafeAsync(true);
+    }
+
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateResponsiveAreaLayout();
 
     private void UpdateResponsiveAreaLayout()
@@ -693,22 +1149,36 @@ public partial class MainWindow : Window
             AreaCol0.Width = new GridLength(1, GridUnitType.Star);
             AreaColGap.Width = new GridLength(0);
             AreaCol1.Width = new GridLength(0);
-            Grid.SetRow(DisplayCard, 1);
+            AreaRow0.Height = new GridLength(1.2, GridUnitType.Star);
+            AreaRowGap.Height = GridLength.Auto;
+            AreaRow1.Height = new GridLength(1, GridUnitType.Star);
+
+            Grid.SetRow(AreaDivider, 1);
+            Grid.SetColumn(AreaDivider, 0);
+            AreaDivider.Width = double.NaN;
+            AreaDivider.Height = 1;
+            AreaDivider.Margin = new Thickness(0, 8, 0, 8);
+
+            Grid.SetRow(DisplayCard, 2);
             Grid.SetColumn(DisplayCard, 0);
-            DisplayCard.Margin = new Thickness(0, 12, 0, 0);
-            TabletCanvas.Height = 380;
-            DisplayCanvas.Height = 290;
         }
         else
         {
             AreaCol0.Width = new GridLength(1.28, GridUnitType.Star);
-            AreaColGap.Width = new GridLength(12);
+            AreaColGap.Width = GridLength.Auto;
             AreaCol1.Width = new GridLength(1, GridUnitType.Star);
+            AreaRow0.Height = new GridLength(1, GridUnitType.Star);
+            AreaRowGap.Height = new GridLength(0);
+            AreaRow1.Height = new GridLength(0);
+
+            Grid.SetRow(AreaDivider, 0);
+            Grid.SetColumn(AreaDivider, 1);
+            AreaDivider.Width = 1;
+            AreaDivider.Height = double.NaN;
+            AreaDivider.Margin = new Thickness(12, 0, 12, 0);
+
             Grid.SetRow(DisplayCard, 0);
             Grid.SetColumn(DisplayCard, 2);
-            DisplayCard.Margin = new Thickness(0);
-            TabletCanvas.Height = 450;
-            DisplayCanvas.Height = 450;
         }
     }
 
@@ -722,18 +1192,17 @@ public partial class MainWindow : Window
         PageDiag.Visibility = NavDiag.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void Window_Deactivated(object? sender, EventArgs e)
+    {
+        if (_isCapturingKey)
+            ResetCaptureState();
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_isCapturingKey)
         {
             e.Handled = true;
-            var store = BindingHelper.FromKeyEvent(e);
-            if (store != null)
-            {
-                _isCapturingKey = false;
-                BtnCaptureKey.Content = "クリックしてキー入力";
-                ApplyBindingToSelected(store);
-            }
             return;
         }
 
@@ -742,6 +1211,44 @@ public partial class MainWindow : Window
             e.Handled = true;
             _ = ApplyAndSaveAsync();
         }
+    }
+
+    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isCapturingKey || _keyCaptureHook.HasRecordedKeys) return;
+
+        // Clicking the record/stop button itself cancels recording instead of binding Left Click
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left && BtnCaptureKey.IsMouseOver)
+        {
+            e.Handled = true;
+            ResetCaptureState();
+            return;
+        }
+
+        var mouseBtn = e.ChangedButton switch
+        {
+            System.Windows.Input.MouseButton.Left => (OpenTabletDriver.Plugin.Platform.Pointer.MouseButton?)OpenTabletDriver.Plugin.Platform.Pointer.MouseButton.Left,
+            System.Windows.Input.MouseButton.Right => OpenTabletDriver.Plugin.Platform.Pointer.MouseButton.Right,
+            System.Windows.Input.MouseButton.Middle => OpenTabletDriver.Plugin.Platform.Pointer.MouseButton.Middle,
+            System.Windows.Input.MouseButton.XButton1 => OpenTabletDriver.Plugin.Platform.Pointer.MouseButton.Backward,
+            System.Windows.Input.MouseButton.XButton2 => OpenTabletDriver.Plugin.Platform.Pointer.MouseButton.Forward,
+            _ => null
+        };
+
+        if (mouseBtn == null) return;
+
+        e.Handled = true;
+        ResetCaptureState();
+        ApplyBindingToSelected(BindingHelper.CreateMouse(mouseBtn.Value));
+    }
+
+    private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!_isCapturingKey || _keyCaptureHook.HasRecordedKeys || e.Delta == 0) return;
+
+        e.Handled = true;
+        ResetCaptureState();
+        ApplyBindingToSelected(BindingHelper.CreateScroll(e.Delta > 0 ? "Up" : "Down"));
     }
 
     private void InlineNumeric_KeyDown(object sender, KeyEventArgs e)
@@ -937,13 +1444,20 @@ public partial class MainWindow : Window
 
     private void BtnCaptureKey_Click(object sender, RoutedEventArgs e)
     {
-        if (_selectedIndex < 0)
+        if (_selectedIndex < 0) return;
+
+        if (_isCapturingKey)
         {
-            BtnCaptureKey.Content = "先にキーを選択";
-            return;
+            ResetCaptureState();
         }
-        _isCapturingKey = !_isCapturingKey;
-        BtnCaptureKey.Content = _isCapturingKey ? "入力待ち..." : "クリックしてキー入力";
+        else
+        {
+            _isCapturingKey = true;
+            _keyCaptureHook.Start();
+            UpdateCaptureVisual(true);
+            TxtSelectedKeyCurrent.Text = "● 入力待ち...";
+            UpdateSelectedShelfWidth();
+        }
     }
 
     private void BtnPenDefaultBinding_Click(object sender, RoutedEventArgs e)
@@ -965,18 +1479,11 @@ public partial class MainWindow : Window
         for (int i = 0; i < ArtisulA1201AuxReport.SoftKeyCount; i++)
             _profile.BindingSettings.AuxButtons[ArtisulA1201AuxReport.PhysicalButtonCount + i] = null;
 
+        _layerManager.SyncActiveLayerFromProfile(_profile);
+        _helpOverlay.UpdateIfVisible(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
         RefreshAllDiagramButtons(null, null);
         RefreshSelectedBindingPanel();
         SetUnsaved(true);
-    }
-
-    private void ListPresets_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (ListPresets.SelectedItem is BindingPreset preset && _selectedIndex >= 0)
-        {
-            ApplyBindingToSelected(preset.CreateStore());
-            ListPresets.SelectedItem = null;
-        }
     }
 
     private void BtnApplyTouchBarDefaults_Click(object sender, RoutedEventArgs e)
@@ -1008,6 +1515,8 @@ public partial class MainWindow : Window
         for (int i = 0; i < defaults.Length; i++)
             _profile.BindingSettings.AuxButtons[8 + i] = defaults[i];
 
+        _layerManager.SyncActiveLayerFromProfile(_profile);
+        _helpOverlay.UpdateIfVisible(_layerManager.ActiveLayer, _layerManager.ActiveLayerIndex, _layerManager.Layers.Count);
         RefreshAllDiagramButtons(null, null);
         RefreshSelectedBindingPanel();
         SetUnsaved(true);
@@ -1025,8 +1534,8 @@ public partial class MainWindow : Window
     private void PenOption_Changed(object sender, RoutedEventArgs e)
     {
         if (_suppressUiEvents || _profile == null) return;
-        _profile.BindingSettings.DisablePressure = ChkDisablePressure.IsChecked == true;
-        _profile.BindingSettings.DisableTilt = ChkDisableTilt.IsChecked == true;
+        _profile.BindingSettings.DisablePressure = ChkDisablePressure.IsChecked != true;
+        _profile.BindingSettings.DisableTilt = ChkDisableTilt.IsChecked != true;
         SetUnsaved(true);
     }
 
@@ -1065,14 +1574,19 @@ public partial class MainWindow : Window
 
     private async Task ApplyAndSaveAsync()
     {
-        if (!_daemon.IsConnected || _settings == null) return;
+        if (!_daemon.IsConnected || _settings == null || _isSaving) return;
+        _isSaving = true;
         BtnApplySave.IsEnabled = false;
         try
         {
-            await _daemon.Instance.SetTabletDebug(false);
-            await _daemon.Instance.SetSettings(_settings);
-            await _daemon.Instance.SaveSettings(_settings);
-            await _daemon.Instance.SetTabletDebug(true);
+            if (_profile != null)
+                _layerManager.SyncActiveLayerFromProfile(_profile);
+
+            var settings = _settings;
+            bool restoreDebug = NeedsTabletDebug;
+
+            await Task.Run(() => _layerManager.Save());
+            await _daemon.ApplyAndSaveSettingsAsync(settings, restoreDebug);
             SetUnsaved(false);
         }
         catch (Exception ex)
@@ -1081,6 +1595,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _isSaving = false;
             BtnApplySave.IsEnabled = true;
         }
     }
@@ -1093,12 +1608,12 @@ public partial class MainWindow : Window
         BtnRedetect.IsEnabled = false;
         try
         {
-            await _daemon.Instance.SetTabletDebug(false);
-            var tablets = (await _daemon.Instance.DetectTablets()).ToList();
+            await _daemon.SetTabletDebugAsync(false);
+            var tablets = await _daemon.DetectTabletsAsync();
             await LoadSettingsAndTabletAsync(tablets);
             if (_settings != null)
-                await _daemon.Instance.SetSettings(_settings);
-            await SetTabletDebugSafeAsync(IsVisible);
+                await _daemon.SetSettingsAsync(_settings);
+            await SetTabletDebugSafeAsync(NeedsTabletDebug);
         }
         catch (Exception ex)
         {
@@ -1116,8 +1631,11 @@ public partial class MainWindow : Window
         if (MessageBox.Show("すべての設定を初期値に戻しますか？", "確認", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        await _daemon.Instance.ResetSettings();
+        await _daemon.ResetSettingsAsync();
         var tablets = (await _daemon.Instance.GetTablets()).ToList();
+        _settings = await _daemon.Instance.GetSettings();
+        _profile = _settings.Profiles.FirstOrDefault(p => p.Tablet == tablets.FirstOrDefault()?.Properties.Name) ?? _settings.Profiles.FirstOrDefault();
+        _layerManager.ResetToSingleDefault(_profile);
         await LoadSettingsAndTabletAsync(tablets);
     }
 
@@ -1141,10 +1659,10 @@ public partial class MainWindow : Window
 
     private void AppendLog(LogMessage msg)
     {
-        if (TxtLogs.LineCount > 400)
-            TxtLogs.Clear();
-        TxtLogs.AppendText($"[{msg.Time:HH:mm:ss}][{msg.Group}] {msg.Message}{Environment.NewLine}");
-        if (PageDiag.Visibility == Visibility.Visible)
-            TxtLogs.ScrollToEnd();
+        string line = $"[{msg.Time:HH:mm:ss}][{msg.Group}] {msg.Message}";
+        while (_logBuffer.Count >= 400)
+            _logBuffer.Dequeue();
+        _logBuffer.Enqueue(line);
+        _diagnosticsWindow?.AppendLogLine(line);
     }
 }

@@ -167,5 +167,24 @@ namespace OpenTabletDriver.Desktop.Binding
                     binding?.Invoke(tablet, report, newStates[i]);
             }
         }
+
+        public void TransferPressedStateTo(BindingHandler next, TabletReference tabletReference)
+        {
+            TransferCollection(AuxButtons, next.AuxButtons, tabletReference);
+            TransferCollection(PenButtons, next.PenButtons, tabletReference);
+        }
+
+        private static void TransferCollection(Dictionary<int, BindingState?> oldBindings, Dictionary<int, BindingState?> newBindings, TabletReference tabletReference)
+        {
+            foreach (var (index, oldState) in oldBindings)
+            {
+                if (oldState is { IsPressed: true })
+                {
+                    oldState.ForceRelease(tabletReference);
+                    if (newBindings.TryGetValue(index, out var newState) && newState != null)
+                        newState.SuppressUntilRelease = true;
+                }
+            }
+        }
     }
 }
