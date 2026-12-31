@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/akky1023/OpenTabletDriver4A1201/compare/v1.1.0...v1.2.0) (2026-12-31)
+
+
+### Features
+
+* add button layers, shortcut help overlay, and inline keybind HUD ([23693cf](https://github.com/akky1023/OpenTabletDriver4A1201/commit/23693cf0c03c94ed4ef299b325b3ebad879582b2))
+* add macro binding with step editor, continuous recording, and press/release modes ([f68b227](https://github.com/akky1023/OpenTabletDriver4A1201/commit/f68b227c9a8d789c3c53e0dd38a41d76eef1f83f))
+* **ui:** separate live diagnostics and logs into a dedicated window ([d78b2b8](https://github.com/akky1023/OpenTabletDriver4A1201/commit/d78b2b8b6966907350d7fb39cf9a1625a317d9f5))
+
+
+### Bug Fixes
+
+* 保存時に数秒フリーズする問題を修正 ([8317e35](https://github.com/akky1023/OpenTabletDriver4A1201/commit/8317e35ce15d3aae21f91692798c5783c1106b85))
+
 ## [1.1.0](https://github.com/akky1023/OpenTabletDriver4A1201/compare/v1.0.0...v1.1.0) (2026-12-29)
 
 
